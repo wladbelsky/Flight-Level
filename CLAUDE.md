@@ -14,10 +14,10 @@ Reply to the user in Russian; code, docs and commits stay English. Sibling proje
 
 ## Plan (stages) — the source of truth
 **After each stage: screenshots and a report (what is done, what tests and measurements say, what is open), then STOP until
-the user says go on.** A stage is committed when the user has accepted it. No remote yet (the user makes it); push only on
-the user's word.
+the user says go on.** A stage is committed when the user has accepted it. Remote: github.com/wladbelsky/Flight-Level;
+push only on the user's word.
 1. **The frame and a sample of the look** — done (accepted 2026-12-23: the warm grey-beige panel and the amber lighting stay): materials, altimeter, attitude ball, keys, day / night.
-2. The whole panel: every instrument and screen, presses, layouts for 16:9, 21:9, 4:3.
+2. **The whole panel** — done (accepted 2026-12-23): every instrument and screen, presses, layouts for 16:9, 21:9, 4:3, the still layer kept as a picture.
 3. Data and routes: `tools/build_nav.py`, search, the route builder, a sheet of routes.
 4. Flight: physics, autopilot, push-back / engine start / taxi, every phase.
 5. The map: modes, ranges, layers, terrain, the airfield close up.
@@ -34,25 +34,37 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → sun → core → kit → dials → panel → light → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → sun → core → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
 |---|---|
 | `js/core.js` | helpers, `CFG`, `STORE` (prefix `flightlevel.`), the quality preset (`CFG.low`) |
 | `js/sun.js` | **pure** `SUN.at(ms, lat, lon)` (Sleeper's) |
-| `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
-| `js/dials.js` | `DIALS`: `casing`, `needle`, `drum`, `altimeter`, `attitude`; each returns `set(values)` |
-| `js/panel.js` | `PANEL`: where things stand, `KEYS`, `LAMPS`, windows, the terminal, `at(x, y)` what a click finds |
+| `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, the layers `STILL` / `LIVE`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
+| `js/controls.js` | `DECK` (root, holes, `hits`, `find`, `still`), `KEYS`, `LAMPS`, `KNOBS` (free or with `stops`), `WINDOW` (frames, seven-segment numbers, counters, captions) |
+| `js/dials.js` | `DIALS`: `casing`, `needle`, `drum`, altimeter, attitude; `dials-fly.js`: airspeed, turn, compass, vertical speed, radio altimeter, clock; `dials-sys.js`: engines, flaps, gear. Each returns `set(values)` |
+| `js/mcp.js` | `MCP`: the autopilot's strip, wide and narrow |
+| `js/nd.js` | `ND`: the map's module and drawing (a made-up route till stage 5) |
+| `js/cdu.js` | `SCREEN.tube`, `CDU`: the terminal's screen and keyboard |
+| `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides |
+| `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel })`: the sun through side windows, the room metal and glass mirror, the night's flood |
-| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `DEMO` (stage 1's movement), frame limit, `perfReport` |
+| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `DEMO` (movement till stage 4), frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=1`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=6`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
+- **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
+  changes; LIVE (faces, hands, lamps, screens) every frame over it. What of the still layer stands before something live needs
+  a `mask` (never seen, writes depth in the live layer): `casing` and `WINDOW.frame` / `mask` bring theirs. Glass is still:
+  it sets that picture's alpha to 0 and is added over what moves. Anything still that moves must set `DECK.still = true`.
+  Measured 2026-12-23 on the UHD 770, low, 1920 × 1080, frames one after another, each waited for: 14.5 ms in the middle,
+  18.3 at 95 %; with both layers drawn every frame 28 and 32. (Not yet as frames a second on a visible page, nor on the RTX 5080.)
+- On the low preset the view does not lean after the pointer (it would draw both layers every frame).
 - `soot()` in order from the bottom up: a raised part's soft shadow first, then what stands on it.
 - `Object.assign` on a three material must not get `color: 0x…` (it replaces the Color object): use `colorNode`.
 - New WE property: `project.json` → `PROP` in js/main.js → `python tools/gen_properties.py`. Dropdown labels ≤ 18 characters.

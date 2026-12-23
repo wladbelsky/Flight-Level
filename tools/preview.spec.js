@@ -9,6 +9,8 @@ const SHOTS = [
   { name: 'day', query: 'hour=16.4&rel=114' },
   { name: 'evening', query: 'hour=18.6&rel=103' },
   { name: 'night', query: 'hour=1' },
+  { name: 'ultrawide', query: 'hour=18.6&rel=103', w: 2560, h: 1080 },
+  { name: 'four-three', query: 'hour=16.4&rel=114', w: 1600, h: 1200 },
 ];
 for (const s of SHOTS)
   test(s.name, async ({ wp, page }) => {
@@ -17,7 +19,7 @@ for (const s of SHOTS)
     await wp.boot({ query: s.query });
     await wp.sim(s.sim || 2);
     await wp.eval(() => {
-      LIGHT.sun.shadow.needsUpdate = true;
+      DECK.still = true;
       __t.render();
       __t.render();
     });

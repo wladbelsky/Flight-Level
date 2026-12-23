@@ -3,13 +3,13 @@ const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: 'tests',
+  // (a folder a run: two runs at once emptied each other's)
+  outputDir: 'test-results/' + (process.env.RUN || 'run'),
   timeout: 5 * 60 * 1000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 4,
-  reporter: process.env.CI
-    ? [['list'], ['github'], ['html', { open: 'never' }]]
-    : [['list'], ['html', { open: 'never' }]],
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: 'http://127.0.0.1:8785',
     viewport: { width: 1280, height: 720 },

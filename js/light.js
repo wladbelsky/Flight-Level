@@ -15,7 +15,7 @@ const LIGHT = (() => {
     W = [],
     cabin;
   const st = { el: null, rel: null };
-  const WALL = 105, // cm from the panel's middle to the side windows
+  const WALL = 118, // cm from the panel's middle to the side windows
     WARM = new THREE.Color('#ffcd90');
 
   function init(scene) {
@@ -27,15 +27,20 @@ const LIGHT = (() => {
     sun.shadow.normalBias = 0.02;
     sun.shadow.radius = 2.5;
     const c = sun.shadow.camera;
-    c.left = -34;
-    c.right = 34;
-    c.top = 22;
-    c.bottom = -22;
+    // (the panel as far as 21:9 shows it; beyond, no shadow falls)
+    c.left = -56;
+    c.right = 56;
+    c.top = 34;
+    c.bottom = -34;
+    c.layers.set(KIT.STILL);
+    c.layers.enable(KIT.LIVE);
+    sun.layers.enableAll();
     c.near = 1;
     c.far = 420;
     scene.add(sun, sun.target);
     flood = new THREE.PointLight('#ffb468', 0, 0, 1.4);
-    flood.position.set(0, 19, 16);
+    flood.position.set(0, 27, 24);
+    flood.layers.enableAll();
     scene.add(flood);
 
     // the cabin's walls: they cast a shadow and are not drawn
@@ -59,6 +64,7 @@ const LIGHT = (() => {
       slab(2, 110, 40, x, 36, -22);
     }
     slab(230, 2, 400, 0, 104, 120);
+    KIT.layer(cabin, KIT.STILL);
     scene.add(cabin);
 
     // the room that is mirrored
@@ -141,14 +147,14 @@ const LIGHT = (() => {
     env = pmrem.fromScene(room, 0.012, 1, 1000);
     scene.environment = env.texture;
     if (was) was.dispose();
-    flood.intensity = lerp(34, 0, smoothstep(0, 0.6, day));
+    flood.intensity = lerp(75, 0, smoothstep(0, 0.6, day));
     glow();
     return true;
   }
   /* the integral lighting: turned down by day, when it would not be seen anyway */
   function glow() {
     const night = 1 - smoothstep(0.25, 0.95, dayAt(st.el));
-    KIT.U.back.value.copy(WARM).multiplyScalar(lerp(0.05, 0.78, night) * (CFG.light / 100));
+    KIT.U.back.value.copy(WARM).multiplyScalar(lerp(0.05, 0.78, night) * (CFG.light / 100) * DESK.LIGHT[DESK.lightAt]);
   }
 
   return {

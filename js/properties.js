@@ -40,5 +40,13 @@ const WE_PROPERTIES = {
     "value": "high"
    }
   ]
+ },
+ "bottom": {
+  "order": 32,
+  "text": "Room for the task bar, pixels",
+  "type": "slider",
+  "min": 0,
+  "max": 200,
+  "value": 0
  }
 };

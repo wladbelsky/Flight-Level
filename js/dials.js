@@ -1,15 +1,16 @@
 'use strict';
-/* The round instruments: each built where it stands, `set()` moves what moves in it.
+/* The round instruments: each built where it stands, `set()` moves what moves in it. Here what they are made of, the
+   altimeter and the attitude indicator; the others are in js/dials-fly.js and js/dials-sys.js.
    A dial's drawing is made in centimetres from its middle, y down (a canvas'), angles clockwise from the top. */
 
 const DIALS = (() => {
-  const INK = '#f1ecdf',
-    PX = 1024;
+  const INK = '#f1ecdf';
   const pol = (r, deg) => [r * Math.sin(deg * DEG), -r * Math.cos(deg * DEG)];
 
   /* a face of radius r drawn by `draw(g)`; `holes`: windows cut through it */
   function face(r, draw, holes = [], o = {}) {
-    const cv = KIT.canvas(PX, PX),
+    const PX = r > 3.6 ? 1024 : 512,
+      cv = KIT.canvas(PX, PX),
       g = cv.getContext('2d');
     g.translate(PX / 2, PX / 2);
     g.scale(PX / 2 / r, PX / 2 / r);
@@ -33,7 +34,9 @@ const DIALS = (() => {
   }
   function text(g, s, x, y, size, col = INK, weight = 700, font = 'B612') {
     // (a canvas scaled up rounds small fonts: written large, drawn small)
+    // (the smallest words of a dial are kept readable)
     const k = 0.01;
+    size = Math.max(size, size < 0.3 ? 0.31 : size);
     g.save();
     g.translate(x, y);
     g.scale(k, k);
@@ -47,7 +50,7 @@ const DIALS = (() => {
      is told to the panel (PANEL.hole), whose plate is cut there. → a group at the middle, z = 0 the panel's face */
   const LIFT = 0.34;
   function casing(x, y, size, r, deep = 1.0) {
-    PANEL.hole(KIT.disc(r + 0.25, x, y));
+    DECK.hole(KIT.disc(r + 0.25, x, y));
     const c = size * 0.13,
       a = size / 2;
     KIT.soot(
@@ -69,25 +72,24 @@ const DIALS = (() => {
       0.85
     );
     KIT.put('black', KIT.plate(KIT.octo(size, size, c), [KIT.disc(r, 0, 0)], LIFT, 0.07, 64), x, y, LIFT);
-    KIT.put(
-      'plastic',
-      KIT.turn(
-        [
-          [r + 0.02, LIFT - 0.06],
-          [r - 0.05, LIFT - 0.12],
-          [r - 0.12, -deep],
-        ],
-        72
-      ),
-      x,
-      y
+    // (the wall inside hides in the live layer too what it stands before)
+    const wall = KIT.turn(
+      [
+        [r + 0.02, LIFT - 0.06],
+        [r - 0.05, LIFT - 0.12],
+        [r - 0.12, -deep],
+      ],
+      72
     );
+    KIT.put('mask', wall.clone(), x, y);
+    KIT.put('plastic', wall, x, y);
     const s = size / 2 - c * 0.62;
     for (const i of [-1, 1]) for (const j of [-1, 1]) KIT.screw(x + i * s, y + j * s, LIFT, 0.95);
     KIT.put('glass', KIT.lens(r - 0.02), x, y, LIFT - 0.2);
+    KIT.put('mask', new THREE.RingGeometry(r, r + 0.7, 72, 1), x, y, LIFT - 0.08);
     const root = new THREE.Group();
     root.position.set(x, y, 0);
-    PANEL.root.add(root);
+    DECK.root.add(root);
     return root;
   }
 
@@ -247,14 +249,10 @@ const DIALS = (() => {
     h.position.z = Z + 0.44;
     root.add(h);
     // the setting's knob on the flange's corner
-    const kn = KIT.knob(0.62, 0.85, { flutes: 16 });
-    kn.position.set(-size * 0.385, -size * 0.385, LIFT);
-    root.add(kn);
-    KIT.sootDisc(x - size * 0.385, y - size * 0.385, 0.66, 0.35, 0.9);
-    KIT.LETTER.print('BARO', x - size * 0.385 + 1.42, y - size * 0.462, LIFT, 0.17);
+    KNOBS.add('baro', x - size * 0.385, y - size * 0.385, LIFT, 0.62, 0.85, { flutes: 16 });
+    KIT.LETTER.print('BARO', x - size * 0.385 + 1.75, y - size * 0.46, LIFT, 0.3);
     return {
       root,
-      knob: kn,
       set({ alt, qnh }) {
         const a = Math.max(0, alt),
           roll = (unit, last) => Math.floor(a / unit) + clamp((wrap(a, unit) - (unit - last)) / last, 0, 1);
@@ -275,7 +273,6 @@ const DIALS = (() => {
           g.fillText(mb, 256 - (1.12 / 4.1) * 512, 74);
           g.fillText(hg.replace('.', ''), 256 + (1.12 / 4.1) * 512, 74);
           baro.material.userData.tex.needsUpdate = true;
-          kn.rotation.z = -(qnh - 1013) * 0.35;
         }
       },
     };
@@ -483,7 +480,7 @@ const DIALS = (() => {
         ball.rotation.x = clamp(s.pitch, -35, 35) * PITCH * DEG;
         fp.position.y = clamp((s.fdPitch || 0) * 0.17, -2.6, 2.6) * k;
         fr.position.x = clamp((s.fdRoll || 0) * 0.08, -2.6, 2.6) * k;
-        gs.position.y = clamp(s.gs || 0, -2.4, 2.4) * 0.95 * k;
+        gs.position.y = clamp(s.gsDev || 0, -2.4, 2.4) * 0.95 * k;
         loc.position.x = clamp(s.loc || 0, -2.4, 2.4) * 0.95 * k;
       },
     };

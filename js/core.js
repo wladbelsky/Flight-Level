@@ -50,6 +50,7 @@ const CFG = {
   we: !!window.wallpaperRegisterAudioListener,
   quality: 'auto', // auto | low | high
   parallax: true, // the view leans a little after the pointer
+  bottom: 0, // px at the foot of the screen left to the task bar
   light: 100, // %: the panel's own lighting by night
   hour: null, // the light of this hour, or null: the PC's clock
   samples: 4,

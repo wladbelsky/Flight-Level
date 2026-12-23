@@ -13,7 +13,14 @@ const PROP = {
   schemecolor: () => {},
   light: v => {
     CFG.light = clamp(+v, 0, 150);
-    if (ready) LIGHT.glow();
+    if (ready) {
+      LIGHT.glow();
+      DECK.still = true;
+    }
+  },
+  bottom: v => {
+    CFG.bottom = clamp(+v || 0, 0, 200);
+    if (ready) resize();
   },
   parallax: v => {
     CFG.parallax = !!v;
@@ -59,24 +66,48 @@ function initRenderer() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene = new THREE.Scene();
-  scene.background = new THREE.Color('#000000');
-  camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, 20, 400);
+  renderer.setClearColor(0x000000, 0);
+  camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, 20, 600);
+  CAM.still = camera.clone();
+  CAM.live = camera.clone();
+  CAM.still.layers.set(KIT.STILL);
+  CAM.live.layers.set(KIT.LIVE);
 }
-const PIPE = { rp: null, scene: null };
+/* Two pictures of one scene: the still layer, drawn anew only when something in it, the light or the view has changed,
+   and the live one, drawn every frame and laid over it by its alpha (but under the glass: KIT's `pane`). On a panel that fills the screen most pixels never
+   change: that is what an integrated card is spared. */
+const PIPE = { rp: null, still: null, live: null, stale: true, drawn: 0 };
 function initPipeline() {
-  PIPE.scene = THREE.TSL.pass(scene, camera, { samples: CFG.samples });
+  const { pass, vec4, clamp: hold } = THREE.TSL;
+  PIPE.still = pass(scene, CAM.still, { samples: CFG.samples });
+  PIPE.live = pass(scene, CAM.live, { samples: CFG.samples });
+  const draw = PIPE.still.updateBefore.bind(PIPE.still);
+  PIPE.still.updateBefore = f => {
+    if (!PIPE.stale) return;
+    PIPE.stale = false;
+    PIPE.drawn++;
+    draw(f);
+  };
   PIPE.rp = new THREE.RenderPipeline(renderer);
-  let out = PIPE.scene;
+  let out = vec4(PIPE.live.rgb.add(PIPE.still.rgb.mul(hold(PIPE.live.a, 0, 1).mul(PIPE.still.a).oneMinus())), 1);
   // the glow round lit things: a lamp, a screen by night
-  if (!CFG.low && CFG.perf.bloom !== false) out = out.add(THREE.bloom(PIPE.scene, 0.16, 0.5, 0.75));
+  if (!CFG.low && CFG.perf.bloom !== false) out = out.add(THREE.bloom(out, 0.16, 0.5, 0.75));
   PIPE.rp.outputNode = out;
 }
 /* the only place a frame is drawn (the tests' harness uses it too) */
 function renderFrame() {
+  if (DECK.still) {
+    DECK.still = false;
+    PIPE.stale = true;
+    LIGHT.sun.shadow.needsUpdate = true;
+  }
+  if (CFG.perf.cache === false) PIPE.stale = true;
   PIPE.rp.render();
 }
 async function warm() {
-  await PIPE.scene.compileAsync(renderer);
+  await PIPE.still.compileAsync(renderer);
+  await PIPE.live.compileAsync(renderer);
+  PIPE.stale = true;
   renderFrame();
 }
 
@@ -90,24 +121,33 @@ const CAM = {
   LEAN: [2.6, 1.5], // cm
   scale: 1,
   resize(w, h) {
-    camera.aspect = w / h;
+    // (the lowest strip may lie under the task bar: the panel stands above it)
     const V = PANEL.VIEW,
-      high = Math.max(V.H, V.W / camera.aspect);
+      free = clamp(1 - CFG.bottom / h, 0.6, 1),
+      high = Math.max(V.H / free, V.W / (w / h));
     this.d = high / 2 / Math.tan((this.FOV / 2) * DEG);
-    this.high = high;
-    camera.near = this.d - 30;
-    camera.far = this.d + 60;
-    camera.updateProjectionMatrix();
+    this.y0 = V.y - (high * (1 - free)) / 2;
+    for (const c of [camera, this.still, this.live]) {
+      c.aspect = w / h;
+      c.near = this.d - 30;
+      c.far = this.d + 60;
+      c.updateProjectionMatrix();
+    }
+    PANEL.BREAKERS.fit((high * (w / h)) / 2);
     this.place();
   },
   place() {
-    const y0 = PANEL.VIEW.y;
-    camera.position.set(this.x, y0 + this.y, this.d);
-    camera.lookAt(this.x * 0.12, y0 + this.y * 0.12, 0);
+    for (const c of [camera, this.still, this.live]) {
+      c.position.set(this.x, this.y0 + this.y, this.d);
+      c.lookAt(this.x * 0.12, this.y0 + this.y * 0.12, 0);
+      c.updateMatrixWorld();
+    }
+    PIPE.stale = true;
   },
   update(dt) {
-    const on = CFG.parallax ? 1 : 0,
+    const on = CFG.parallax && !CFG.low ? 1 : 0,
       k = 1 - Math.exp(-dt * 3.2),
+      // (on the low preset the view stands: leaning, both layers are drawn every frame)
       gx = this.px * this.LEAN[0] * on,
       gy = this.py * this.LEAN[1] * on;
     if (Math.abs(gx - this.x) + Math.abs(gy - this.y) < 0.002) return false;
@@ -116,16 +156,16 @@ const CAM = {
     this.place();
     return true;
   },
-  /* a place of the page → the panel's plane z */
+  /* a place of the page → where its ray goes through the panel's plane z */
   ray: new THREE.Raycaster(),
-  at(cx, cy, z = 0) {
-    const w = innerWidth,
-      h = innerHeight;
-    this.ray.setFromCamera(new THREE.Vector2((cx / w) * 2 - 1, 1 - (cy / h) * 2), camera);
+  through(cx, cy) {
+    this.ray.setFromCamera(new THREE.Vector2((cx / innerWidth) * 2 - 1, 1 - (cy / innerHeight) * 2), camera);
     const o = this.ray.ray.origin,
-      d = this.ray.ray.direction,
-      t = (z - o.z) / d.z;
-    return [o.x + d.x * t, o.y + d.y * t];
+      d = this.ray.ray.direction;
+    return z => {
+      const t = (z - o.z) / d.z;
+      return [o.x + d.x * t, o.y + d.y * t];
+    };
   },
 };
 function resize() {
@@ -134,130 +174,165 @@ function resize() {
     h = de.clientHeight || innerHeight;
   // a window of no size: the last good one is kept
   if (!(w > 0 && h > 0)) return;
+  // (a window of another shape: the other arrangement)
+  const L = PANEL.pick(w / h);
+  if (L !== PANEL.name) {
+    if (PANEL.name) PANEL.clear();
+    PANEL.build(L);
+    DESK.init();
+    if (ready) PANEL.show(DEMO.S, DESK);
+  }
   renderer.setSize(w, h, false);
   CAM.resize(w, h);
+  DECK.still = true;
   dirty = true;
 }
 
 /* ---------- the pointer ---------- */
+/* Wallpaper Engine passes clicks and movement; a browser has the wheel and the keyboard as well */
 const HAND = {
-  down: null,
+  held: null, // what is pressed: { hit, d, t, n }
+  AFTER: 0.45, // s held before a knob goes on by itself
+  EVERY: 0.09,
   init() {
     const el = document.getElementById('c');
     addEventListener('pointermove', e => {
       CAM.px = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
       CAM.py = clamp(1 - (e.clientY / innerHeight) * 2, -1, 1);
-      el.style.cursor = this.find(e) ? 'pointer' : 'default';
+      el.style.cursor = DECK.find(CAM.through(e.clientX, e.clientY)) ? 'pointer' : 'default';
     });
     el.addEventListener('pointerdown', e => {
-      const h = this.find(e);
-      if (!h) return;
-      this.down = h;
-      if (h.key) h.key.goal = 1;
-      if (h.knob) {
-        const [x] = CAM.at(e.clientX, e.clientY, 1);
-        DEMO.turn(h.id, x < h.x ? -1 : 1);
-      }
-      if (h.key) DEMO.press(h.id);
+      if (e.button) return;
+      const at = CAM.through(e.clientX, e.clientY),
+        hit = DECK.find(at);
+      if (!hit) return;
+      const d = hit.kind === 'knob' ? (at(hit.z)[0] < hit.x ? -1 : 1) : 0;
+      this.held = { hit, d, t: 0, n: 0 };
+      if (hit.kind === 'key') hit.it.goal = 1;
+      if (hit.kind === 'knob') DESK.turn(hit.id, d);
+      else DESK.press(hit.id);
     });
     const up = () => {
-      if (this.down && this.down.key) this.down.key.goal = 0;
-      this.down = null;
+      if (this.held && this.held.hit.kind === 'key') this.held.hit.it.goal = 0;
+      this.held = null;
     };
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
+    addEventListener('blur', up);
+    if (CFG.we) return;
+    el.addEventListener(
+      'wheel',
+      e => {
+        const hit = DECK.find(CAM.through(e.clientX, e.clientY));
+        if (!hit || hit.kind !== 'knob') return;
+        e.preventDefault();
+        DESK.turn(hit.id, e.deltaY < 0 ? 1 : -1);
+      },
+      { passive: false }
+    );
+    const NAMED = { Backspace: 'CLR', Delete: 'DEL', ' ': 'SP', '-': '±', Enter: 'EXEC' };
+    addEventListener('keydown', e => {
+      if (e.ctrlKey || e.altKey || e.metaKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      const c = NAMED[e.key] || e.key.toUpperCase(),
+        k = KEYS.byId['k' + c] || (c === 'EXEC' && KEYS.byId.EXEC);
+      if (!k) return;
+      e.preventDefault();
+      k.goal = 1;
+      setTimeout(() => (k.goal = 0), 90);
+      DESK.press(k.id);
+    });
   },
-  // (what stands nearer the pilot is found on its own plane)
-  find(e) {
-    for (const z of [2.4, 1]) {
-      const h = PANEL.at(...CAM.at(e.clientX, e.clientY, z));
-      if (h && z > 2 === h.y > 8) return h;
+  /* a knob held goes on, quicker and quicker */
+  step(dt) {
+    const h = this.held;
+    if (!h || h.hit.kind !== 'knob' || h.hit.it.stops) return;
+    h.t += dt;
+    while (h.t > this.AFTER + h.n * this.EVERY) {
+      h.n++;
+      for (let i = h.n > 60 ? 10 : h.n > 20 ? 3 : 1; i--;) DESK.turn(h.hit.id, h.d);
     }
-    return null;
   },
 };
 
-/* ---------- stage 1: the instruments shown at work, nothing flown yet ---------- */
+/* ---------- stage 2: the instruments shown at work, nothing flown yet ---------- */
 const DEMO = {
-  alt: 11640,
-  hdg: 274,
-  spd: 280,
-  sel: 35000,
-  pad: '',
-  on: { lnav: 1, vnav: 1, cmd: 1, autothr: 1 },
-  drawn: '',
+  S: {
+    ias: 280,
+    mach: 0.62,
+    tas: 402,
+    gs: 431,
+    vmo: 352,
+    alt: 11640,
+    qnh: 1013.25,
+    vs: 1700,
+    hdg: 38,
+    pitch: 5,
+    roll: 0,
+    fdPitch: 0,
+    fdRoll: 0,
+    turn: 0,
+    slip: 0,
+    gsDev: 0,
+    loc: 0,
+    dev: 0,
+    to: 1,
+    ra: 3000,
+    utc: 50640,
+    n1: [91, 91],
+    egt: [640, 652],
+    ff: [3820, 3860],
+    fuel: 21840,
+    flap: 0,
+    lever: 1,
+    gear: [1, 1, 1],
+    wind: [252, 34],
+    next: 'LOVIT',
+    nextNm: 42,
+    nextEta: '1409',
+  },
+  LOG: [
+    ['1402 ALMATY TOWER 119.4', 'c'],
+    ['WIND 230/08 RWY 23R', 'g'],
+    ['CLEARED FOR TAKE-OFF', 'g'],
+    ['CLEARED TAKE-OFF 23R', 'w'],
+    ['1404 ALMATY APP 131.6', 'c'],
+    ['CLIMB FL 350', 'g'],
+    ['DIRECT TO LOVIT', 'g'],
+    ['CLIMB FL350 DCT LOVIT', 'w'],
+    ['1409 ALTIMETER 1013', 'a'],
+  ],
   step(dt) {
-    this.alt += dt * 28;
-    const t = T,
-      roll = 14 * Math.sin(t * 0.13) + 1.2 * Math.sin(t * 0.7),
-      pitch = 5 + 2.4 * Math.sin(t * 0.19) + 0.3 * Math.sin(t * 1.1);
-    PANEL.alt.set({ alt: this.alt, qnh: 1013.25 });
-    PANEL.adi.set({
-      roll,
-      pitch,
-      fdRoll: 9 * Math.sin(t * 0.13 + 0.4) - roll * 0.6,
-      fdPitch: 2.2 * Math.sin(t * 0.19 + 0.5),
-      gs: 1.2 * Math.sin(t * 0.11),
-      loc: 0.9 * Math.cos(t * 0.09),
-    });
-    const o = PANEL.out;
-    o.spd(this.spd);
-    o.hdg(String(this.hdg).padStart(3, '0'));
-    o.alt(this.sel);
-    for (const k in this.on) PANEL.LAMPS.set(k, this.on[k] ? 1 : 0);
-    for (const k of ['gearN', 'gearL', 'gearR']) PANEL.LAMPS.set(k, 0.9);
-    PANEL.LAMPS.set('altn', 0.85);
-    PANEL.LAMPS.set('exec', this.pad ? 0.8 : 0);
-    if (this.drawn !== this.pad + '|') this.screen();
-  },
-  turn(id, d) {
-    if (id === 'hdg') this.hdg = wrap(this.hdg - 1 + d, 360) + 1;
-    if (id === 'spd') this.spd = clamp(this.spd + d, 100, 340);
-    if (id === 'alt') this.sel = clamp(this.sel + 100 * d, 1000, 41000);
-    PANEL.out[id + 'Knob'].rotation.z -= d * 0.26;
-    LIGHT.sun.shadow.needsUpdate = true;
-  },
-  press(id) {
-    if (id in PANEL.LAMPS.byId && id !== 'EXEC') this.on[id] = this.on[id] ? 0 : 1;
-    const m = /^k(.+)$/.exec(id);
-    if (!m) return;
-    if (m[1] === 'CLR' || m[1] === 'DEL') this.pad = m[1] === 'CLR' ? this.pad.slice(0, -1) : '';
-    else if (this.pad.length < 22) this.pad += m[1] === 'SP' ? ' ' : m[1];
-  },
-  screen() {
-    this.drawn = this.pad + '|';
-    const { cv, g, tex } = PANEL.out.cdu,
-      W = cv.width,
-      H = cv.height,
-      G = '#5dff8b',
-      C = '#8fe9ff',
-      A = '#ffc14d',
-      line = (s, y, col = G, x = 40, size = 40, al = 'left') => {
-        g.font = `400 ${size}px "B612 Mono"`;
-        g.textAlign = al;
-        g.fillStyle = col;
-        g.fillText(s, x, y);
-      };
-    g.fillStyle = '#04110a';
-    g.fillRect(0, 0, W, H);
-    g.textBaseline = 'alphabetic';
-    line('ATC LOG', 62, '#ffffff', W / 2, 46, 'center');
-    line('1/3', 62, G, W - 40, 32, 'right');
-    [
-      ['1402 ALMATY TWR 119.4', C],
-      ['WIND 230/08 RWY 23R', G],
-      ['CLEARED FOR TAKE-OFF', G],
-      ['1404 ALMATY APP 131.6', C],
-      ['CLIMB FL 350', G],
-      ['DIRECT TO ALM', G],
-      ['1409 CLIMB FL350, DCT ALM', A],
-    ].forEach(([s, c], i) => line(s, 138 + i * 66, c));
-    g.fillStyle = '#1d6b39';
-    g.fillRect(40, H - 124, W - 80, 3);
-    line('TO', H - 48, '#ffffff', 40, 40);
-    line(this.pad || '----', H - 48, this.pad ? '#ffffff' : '#2f9d58', 130, 50);
-    tex.needsUpdate = true;
-    dirty = true;
+    const S = this.S,
+      t = T;
+    S.roll = 14 * Math.sin(t * 0.13) + 1.2 * Math.sin(t * 0.7);
+    S.pitch = 5 + 2.4 * Math.sin(t * 0.19) + 0.3 * Math.sin(t * 1.1);
+    S.turn = S.roll * 0.085;
+    S.slip = 0.25 * Math.sin(t * 0.7) * Math.sin(t * 0.31);
+    S.hdg = wrap(S.hdg + S.turn * dt, 360);
+    S.vs = 1700 + 500 * Math.sin(t * 0.19);
+    S.alt += (S.vs / 60) * dt;
+    S.ias = 280 + 4 * Math.sin(t * 0.21);
+    S.fdRoll = 9 * Math.sin(t * 0.13 + 0.4) - S.roll * 0.6;
+    S.fdPitch = 2.2 * Math.sin(t * 0.19 + 0.5);
+    S.gsDev = 1.2 * Math.sin(t * 0.11);
+    S.loc = 0.9 * Math.cos(t * 0.09);
+    S.dev = 1.1 * Math.sin(t * 0.07);
+    S.n1 = [91.2 + 0.4 * Math.sin(t * 0.5), 91.0 + 0.4 * Math.sin(t * 0.47 + 1)];
+    S.egt = [641 + 4 * Math.sin(t * 0.3), 652 + 4 * Math.sin(t * 0.33)];
+    S.fuel = 21840 - t * 2.1;
+    S.nextNm = Math.max(0, 42 - t * 0.12);
+    S.utc += dt;
+    // the lever, and the legs after it
+    const go = (a, b, v) => (a < b ? Math.min(b, a + v) : Math.max(b, a - v));
+    S.lever = go(S.lever, DESK.gearDown ? 0 : 1, dt * 2.5);
+    S.gear = S.gear.map((g, i) => go(g, DESK.gearDown ? 1 : 0, dt / (6 + i)));
+    LAMPS.set('altalert', 0.85);
+    LAMPS.set('seatbelt', 0.75);
+    if (DESK.cduDirty) {
+      DESK.cduDirty = false;
+      DESK.lamps();
+      CDU.draw({ title: 'ATC ' + DESK.page, page: '1/3', rows: this.LOG, pad: DESK.pad, note: DESK.note });
+    }
   },
 };
 
@@ -267,16 +342,20 @@ function lightNow() {
     h = CFG.hour === null ? d.getHours() + d.getMinutes() / 60 : CFG.hour,
     el = -Math.cos(((h - 0.8) / 24) * TAU) * 52 + 8,
     rel = URLQ.has('rel') ? +URLQ.get('rel') : 122;
-  if (LIGHT.set({ el, rel })) dirty = true;
+  if (LIGHT.set({ el, rel })) dirty = DECK.still = true;
 }
 
 /* ---------- the frame ---------- */
 function step(dt) {
   T += dt;
+  HAND.step(dt);
+  DESK.step(dt);
   DEMO.step(dt);
+  PANEL.show(DEMO.S, DESK);
+  KEYS.update(dt);
+  KNOBS.update(dt);
+  LAMPS.update(dt);
   dirty = true;
-  if (PANEL.KEYS.update(dt)) LIGHT.sun.shadow.needsUpdate = true;
-  PANEL.LAMPS.update(dt);
 }
 /* the hands of the dials move all the time: their shadows are drawn anew as often as this (s) */
 const SHADOW = { every: 1 / 15, at: 0 };
@@ -348,7 +427,8 @@ function frame(ms) {
 
 /* ---- How fast it runs: in Wallpaper Engine, Settings → General → "CEF devtools port", open it in Chrome, pick the
    wallpaper, then perfReport(60); perfFlags({ gputime: true }) once (+ reload) for the card's own time,
-   perfFlags({ bloom: false }) to measure without it, perfFlags({}) back to normal. ---- */
+   perfFlags({ bloom: false }) or ({ cache: false }) to measure without the glow or the still layer's picture,
+   perfFlags({}) back to normal. ---- */
 const PERF = {
   recs: [],
   sample(ms, sim, draw) {
@@ -384,7 +464,7 @@ function perfFlags(f) {
   return 'saved — reload to apply: ' + JSON.stringify(f || {});
 }
 function perfReport(sec = 30) {
-  const r = { frame: [], sim: [], draw: [], calls: [], tris: [], gpu: [], last: 0 };
+  const r = { frame: [], sim: [], draw: [], calls: [], tris: [], gpu: [], last: 0, stills: PIPE.drawn };
   PERF.recs.push(r);
   console.log(`perfReport: measuring ${sec} s…`);
   return new Promise(done =>
@@ -410,6 +490,8 @@ function perfReport(sec = 30) {
         drawMsP95: p95(r.draw),
         gpuMs: GPU.timing ? avg(r.gpu) : 'perfFlags({ gputime: true }) + reload',
         gpuMsP95: GPU.timing ? p95(r.gpu) : null,
+        // (how often the still layer was drawn anew)
+        stills: PIPE.drawn - r.stills,
         drawCalls: avg(r.calls),
         triangles: avg(r.tris),
         gpu: CFG.gpu,
@@ -429,10 +511,10 @@ async function init() {
     initRenderer();
     await renderer.init();
     KIT.init();
-    scene.add(PANEL.build());
+    scene.add(DECK.root);
     LIGHT.init(scene);
-    lightNow();
     resize();
+    lightNow();
     initPipeline();
     ready = true;
     step(0);

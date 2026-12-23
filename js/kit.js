@@ -99,7 +99,7 @@ const KIT = (() => {
   }
 
   /* the soft dark round what stands on the plates: white = open. Drawn as shadows of shapes held outside the canvas */
-  const SOOT = { W: 80, H: 44, px: 28, cv: null, tex: null };
+  const SOOT = { W: 180, H: 76, px: 20, cv: null, tex: null };
   /* (`clear`: the part itself stands above its shadow — its own face is open again, for what stands on it) */
   function soot(draw, blur, k, clear = true) {
     const g = SOOT.g,
@@ -194,14 +194,25 @@ const KIT = (() => {
       white: std({ colorNode: vec3(0.78, 0.76, 0.7), roughness: 0.55, emissiveNode: U.back.mul(0.5) }),
       orange: std({ colorNode: vec3(1, 0.19, 0.012), roughness: 0.5, emissiveNode: U.back.mul(vec3(0.9, 0.3, 0.04)) }),
     };
-    /* glass gives back what stands before it and nothing else: black, added to what is behind */
-    M.glass = std({ colorNode: vec3(0), roughness: 0.06, metalness: 0, transparent: true, depthWrite: false });
-    M.glass.blending = THREE.AdditiveBlending;
-    M.glass.premultipliedAlpha = true;
+    /* glass gives back what stands before it and nothing else: black, its light added to what is behind. What it gives
+       back does not move, so it is drawn in the still layer though it lies over the live one: it puts that picture's alpha
+       to 0, which tells js/main.js to add it to what moves behind it instead of being covered */
+    const pane = rough => {
+      const m = std({ colorNode: vec3(0), roughness: rough, metalness: 0, transparent: true, depthWrite: false });
+      m.blending = THREE.CustomBlending;
+      m.blendSrc = m.blendDst = THREE.OneFactor;
+      m.blendSrcAlpha = m.blendDstAlpha = THREE.ZeroFactor;
+      return m;
+    };
+    M.glass = pane(0.06);
     /* a screen's tube glass is thicker and duller */
-    M.tube = std({ colorNode: vec3(0), roughness: 0.16, metalness: 0, transparent: true, depthWrite: false });
-    M.tube.blending = THREE.AdditiveBlending;
-    M.tube.premultipliedAlpha = true;
+    M.tube = pane(0.16);
+    /* never seen: it hides, in the live layer, what a rim of the still one stands before */
+    M.mask = new THREE.MeshBasicNodeMaterial();
+    M.mask.colorWrite = false;
+    M.gold = std({ colorNode: vec3(0.95, 0.62, 0.02), roughness: 0.5, emissiveNode: U.back.mul(vec3(0.8, 0.5, 0.05)) });
+    M.red = std({ colorNode: vec3(0.75, 0.03, 0.02), roughness: 0.5, emissiveNode: U.back.mul(vec3(0.6, 0.04, 0.03)) });
+    M.rubber = std({ colorNode: vec3(0.03).mul(g2.b.mul(0.5).add(0.75)), roughness: 0.75 });
   }
 
   /* a dial's face from a drawing: its alpha is what is printed (and lit from behind), its colour what shows by day */
@@ -267,7 +278,7 @@ const KIT = (() => {
     return s;
   }
   /* a sheet cut to a shape, its front at z = 0, its edges eased by `bevel` */
-  function plate(shape, holes = [], depth = 0.3, bevel = 0.06, curve = 24, seg = 3) {
+  function plate(shape, holes = [], depth = 0.3, bevel = 0.06, curve = 16, seg = 3) {
     shape.holes.push(...holes);
     const g = new THREE.ExtrudeGeometry(shape, {
       depth: Math.max(0.001, depth - bevel),
@@ -393,16 +404,36 @@ const KIT = (() => {
     }
     return out;
   }
-  /* what stands nearer is drawn first: what it hides then costs nothing */
-  const ORDER = { glare: -6, black: -5, plastic: -4, metal: -4, panel: -2, hollow: 0.5 };
-  const CLEAR = new Set(['glass', 'tube', 'letter']);
+  /* what stands nearer is drawn first: what it hides then costs nothing; the masks before all */
+  const ORDER = {
+    mask: -20,
+    letter: 1,
+    caption: 3,
+    glass: 5,
+    tube: 5,
+    glare: -6,
+    black: -5,
+    plastic: -4,
+    metal: -4,
+    panel: -2,
+    hollow: 0.5,
+  };
+  const CLEAR = new Set(['glass', 'tube', 'letter', 'caption', 'mask']);
+  /* The two layers: STILL is drawn anew only when something in it, the light or the view has changed; LIVE every frame,
+     over it. Every light shines on both. */
+  const STILL = 1,
+    LIVE = 2;
+  function layer(o, n) {
+    o.traverse(m => m.layers.set(n));
+    return o;
+  }
   function flush(root) {
     for (const [name, list] of heap) {
-      const m = new THREE.Mesh(join(list), name === 'letter' ? LETTER.mat : M[name]);
+      const m = new THREE.Mesh(join(list), name === 'letter' || name === 'caption' ? LETTER.mat : M[name]);
       m.name = name;
       m.castShadow = m.receiveShadow = !CLEAR.has(name);
-      m.renderOrder = CLEAR.has(name) ? (name === 'letter' ? 1 : 5) : ORDER[name] || 0;
-      root.add(m);
+      m.renderOrder = ORDER[name] || 0;
+      root.add(layer(m, name === 'caption' || name === 'mask' ? LIVE : STILL));
     }
     heap.clear();
   }
@@ -410,6 +441,7 @@ const KIT = (() => {
     const m = new THREE.Mesh(g, typeof mat === 'string' ? M[mat] : mat);
     m.castShadow = cast;
     m.receiveShadow = true;
+    m.layers.set(LIVE);
     return m;
   }
 
@@ -458,14 +490,14 @@ const KIT = (() => {
     });
     head.castShadow = head.receiveShadow = true;
     head.name = 'screws';
-    root.add(head, pit);
+    root.add(layer(head, STILL), layer(pit, STILL));
     screws.length = 0;
   }
 
   /* ---------- lettering ---------- */
   const LETTER = {
     N: 2048,
-    PX: 72, // atlas pixels to a centimetre: more than a 4K screen shows
+    PX: 58, // atlas pixels to a centimetre: more than a 4K screen shows
     x: 4,
     y: 4,
     row: 0,
@@ -532,10 +564,13 @@ const KIT = (() => {
       return g;
     },
     /* printed on the panel for good */
+    LEAST: 0.31, // cm: smaller capitals are not to be read on a 1080-line screen
     print(text, x, y, z, size, o = {}) {
+      size = Math.max(size, this.LEAST);
+      // (`live`: printed on what is lit and changes)
       const c = this.cell(text, size, o),
         dx = o.align === 'left' ? c.w / 2 : o.align === 'right' ? -c.w / 2 : 0;
-      put('letter', this.quad(c), x + dx, y, z + 0.012);
+      put(o.live ? 'caption' : 'letter', this.quad(c), x + dx, y, z + 0.012);
       return c;
     },
   };
@@ -585,16 +620,23 @@ const KIT = (() => {
     const line = mesh('white', new THREE.BoxGeometry(0.09 * Math.sqrt(r), r * 0.62, 0.02), false);
     line.position.set(0, r * 0.62, h + 0.005);
     root.add(line);
-    return root;
+    return layer(root, STILL);
   }
 
-  function init() {
-    makeGrain();
-    SOOT.cv = canvas(Math.round(SOOT.W * SOOT.px), Math.round(SOOT.H * SOOT.px));
-    SOOT.g = SOOT.cv.getContext('2d');
+  /* nothing stands on the plates yet */
+  function sweep() {
+    if (!SOOT.cv) {
+      SOOT.cv = canvas(Math.round(SOOT.W * SOOT.px), Math.round(SOOT.H * SOOT.px));
+      SOOT.g = SOOT.cv.getContext('2d');
+      SOOT.tex = canvasTex(SOOT.cv, false);
+    }
     SOOT.g.fillStyle = '#fff';
     SOOT.g.fillRect(0, 0, SOOT.cv.width, SOOT.cv.height);
-    SOOT.tex = canvasTex(SOOT.cv, false);
+    SOOT.tex.needsUpdate = true;
+  }
+  function init() {
+    makeGrain();
+    sweep();
     LETTER.init();
     makeMaterials();
   }
@@ -620,6 +662,7 @@ const KIT = (() => {
     LETTER,
     SOOT,
     init,
+    sweep,
     fonts,
     canvas,
     canvasTex,
@@ -634,6 +677,9 @@ const KIT = (() => {
     dome,
     lens,
     put,
+    layer,
+    STILL,
+    LIVE,
     join,
     flush,
     mesh,
