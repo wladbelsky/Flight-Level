@@ -1,0 +1,342 @@
+'use strict';
+/* What is said on the radio. PURE. `ATC.create({ call, st })` → a watch on one flight: `hear(event, flight)` for what the
+   flight tells of itself, `tick(flight)` now and then → the lines said since: { ms, who, text }, who: 'head' (a station
+   and its frequency, as it is changed to), 'atc', 'us' (our answer), 'crew' (said in the cockpit), 'note'.
+   The words are those really used; the frequencies those of the airport, or, where the tables have none, made up. */
+
+const ATC = (() => {
+  const plain = s =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/ß/g, 'ss')
+        .replace(/[øØ]/g, 'o')
+        .replace(/[łŁ]/g, 'l')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[æÆ]/g, 'ae')
+        .replace(/[ıİ]/g, 'i')
+        .replace(/[^A-Za-z0-9 .'-]/g, ' ')
+        .trim()
+        .toUpperCase(),
+    hash = s => {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+      return h >>> 0;
+    };
+  /* a city as it is called on the air: short */
+  function city(a) {
+    const n = plain((a.city || a.name).split(/[(,/]/)[0]).split(/\s+/);
+    let out = n[0] || a.icao;
+    for (const w of n.slice(1)) {
+      if (/^(AM|AN|DER|UPON|SUR|ON)$/.test(w) || (out + ' ' + w).length > 13) break;
+      out += ' ' + w;
+    }
+    // (Saint-Jacques-de-la-Lande: its first two parts will do)
+    return out.length > 16 ? out.split('-').slice(0, 2).join('-') : out;
+  }
+  const NAMES = { T: 'TOWER', G: 'GROUND', A: 'APPROACH', D: 'DEPARTURE', C: 'DELIVERY' };
+  /* the frequency of a station: the airport's own, or one that is always the same for it */
+  function freq(a, k) {
+    const v = a.freq[k] || (k === 'D' && a.freq.A) || (k === 'C' && a.freq.G);
+    if (v) return v.toFixed(3);
+    return (118 + (hash(a.icao + k) % 720) * 0.025).toFixed(3);
+  }
+  const MILES = { US: 1, CA: 1 },
+    INCHES = { US: 1, CA: 1, JP: 1, MX: 1, KR: 0 };
+  const centre = a => (a.cc in MILES ? 'CENTER' : ['DE', 'CH', 'AT'].includes(a.cc) ? 'RADAR' : 'CONTROL');
+  const press = (a, q) =>
+    INCHES[a.cc] ? 'ALTIMETER ' + (q * 0.02953).toFixed(2).replace('.', '') : 'QNH ' + Math.round(q);
+  const three = d => String(Math.round(d) % 360 || 360).padStart(3, '0');
+  const height = ft => (ft >= 10000 ? 'FL ' + Math.round(ft / 100) : Math.round(ft / 100) * 100 + ' FEET');
+  const COMPASS = ['NORTH', 'NORTH EAST', 'EAST', 'SOUTH EAST', 'SOUTH', 'SOUTH WEST', 'WEST', 'NORTH WEST'];
+  const LETTERS =
+    'ALFA BRAVO CHARLIE DELTA ECHO FOXTROT GOLF HOTEL INDIA JULIETT KILO LIMA MIKE NOVEMBER OSCAR PAPA QUEBEC ROMEO SIERRA TANGO UNIFORM VICTOR WHISKEY XRAY YANKEE ZULU'.split(
+      ' '
+    );
+  const fixOf = P => (P.find(p => p.kind === 'way') || P[P.length - 1]).name;
+
+  function create(o = {}) {
+    const st = o.st || { q: [], end: 0, on: '', sector: '', looked: 0, done: {} };
+    let call = o.call || 'TANGENT 417';
+    /* put on the air: `text` said by `who`, no sooner than `after` s from `ms` nor before the last has done speaking */
+    function put(ms, who, text, after = 0) {
+      const at = Math.max(ms + after * 1000, st.end + 900);
+      st.q.push({ ms: at, who, text });
+      st.end = at + 600 + text.length * 55;
+    }
+    /* a station speaks, we answer */
+    function talk(ms, name, f, text, back, after = 3) {
+      if (name && st.on !== name) {
+        st.on = name;
+        put(ms, 'head', `${name} ${f}`, after);
+      }
+      if (text) put(ms, 'atc', `${call}, ${text}`, after);
+      if (back) put(ms, 'us', back + ', ' + call.split(' ').pop(), 0);
+    }
+    const at = (a, k) => [
+      `${city(a)} ${k === 'E' ? centre(a) : NAMES[k]}`,
+      k === 'E' ? (132 + (hash(a.icao + 'E') % 190) * 0.025).toFixed(3) : freq(a, k),
+    ];
+    /* over to another station: the old one sends us, we call the new one */
+    function over(ms, a, k, hello, text, back, after = 4) {
+      const [name, f] = at(a, k);
+      if (st.on && st.on !== name) {
+        put(ms, 'atc', `${call}, CONTACT ${name} ${f}`, after);
+        put(ms, 'us', `${f}, ${call.split(' ').pop()}`);
+      }
+      st.on = name;
+      put(ms, 'head', `${name} ${f}`, 2);
+      if (hello) put(ms, 'us', `${name}, ${call}, ${hello}`);
+      if (text) put(ms, 'atc', `${call}, ${text}`);
+      if (back) put(ms, 'us', back + ', ' + call.split(' ').pop());
+    }
+    const once = (k, trip) => {
+      if (st.done[k] === trip) return false;
+      st.done[k] = trip;
+      return true;
+    };
+
+    const SAY = {
+      ROUTE(e, f) {
+        const t = f.st,
+          a = NAV.find(t.route.from),
+          b = NAV.find(t.route.to),
+          sq = String(1000 + (hash(t.trip + a.icao + b.icao) % 6000)).replace(/[89]/g, '3');
+        st.on = '';
+        talk(
+          e.ms,
+          ...at(a, 'C'),
+          `INFORMATION ${LETTERS[hash(a.icao + Math.floor(e.ms / 36e5)) % 26]}, CLEARED TO ${city(b)} VIA ${fixOf(t.route.pts)}, FLIGHT PLANNED ROUTE, RWY ${t.route.dep}, CLIMB FL 100, SQUAWK ${sq}, ${press(a, t.qnh)}`,
+          `CLEARED TO ${city(b)} VIA ${fixOf(t.route.pts)}, FL 100, SQUAWK ${sq}`,
+          2
+        );
+      },
+      CHANGE(e, f) {
+        const a = NAV.find(f.st.route.from),
+          b = NAV.find(f.st.route.to);
+        talk(e.ms, ...at(a, 'G'), `RECLEARED TO ${city(b)} VIA ${fixOf(f.st.route.pts)}`, `RECLEARED TO ${city(b)}`);
+      },
+      THEN: e => put(e.ms, 'note', `NEXT FLIGHT: ${e.to}`),
+      REFUSED: e => put(e.ms, 'note', `${e.to}: ${e.why}`),
+      PUSH(e, f) {
+        const a = NAV.find(f.st.route.from);
+        talk(
+          e.ms,
+          ...at(a, 'G'),
+          `PUSH AND START APPROVED, FACING ${COMPASS[Math.round(NAV.magnetic((f.way && f.way.out[0].h) || 0, a.lat, a.lon) / 45) % 8]}`,
+          'PUSH AND START APPROVED',
+          0
+        );
+      },
+      TAXIVIA(e, f) {
+        const a = NAV.find(f.st.route.from),
+          v = e.via;
+        put(e.ms, 'us', `${call.split(' ').pop()}, REQUEST TAXI`);
+        talk(
+          e.ms,
+          ...at(a, 'G'),
+          `TAXI TO HOLDING POINT ${v[v.length - 1]} RWY ${e.run} VIA ${v.slice(0, -1).join(' ')}`,
+          `HOLDING POINT ${v[v.length - 1]} VIA ${v.slice(0, -1).join(' ')}`,
+          1
+        );
+      },
+      STOP: e => talk(e.ms, '', '', `HOLD SHORT OF RWY ${e.run}`, `HOLDING SHORT ${e.run}`, 0),
+      GO: e => talk(e.ms, '', '', 'CROSS THE RUNWAY', 'CROSSING', 0),
+      HOLD(e, f) {
+        const a = NAV.find(f.st.route.from);
+        over(e.ms, a, 'T', `HOLDING POINT RWY ${f.st.route.dep}`, 'HOLD POSITION', '', 0);
+      },
+      LINEUP: (e, f) =>
+        talk(e.ms, '', '', `LINE UP AND WAIT RWY ${f.st.route.dep}`, `LINE UP AND WAIT ${f.st.route.dep}`, 0),
+      ALIGNED(e, f) {
+        const w = f.S.wind;
+        talk(
+          e.ms,
+          '',
+          '',
+          `WIND ${three(w[0])} DEGREES ${w[1]} KNOTS, RWY ${f.st.route.dep}, CLEARED FOR TAKE-OFF`,
+          `CLEARED FOR TAKE-OFF ${f.st.route.dep}`,
+          1
+        );
+      },
+      EIGHTY: e => put(e.ms, 'crew', '80 KNOTS'),
+      ROTATE: e => put(e.ms, 'crew', 'V1, ROTATE'),
+      CLIMB(e, f) {
+        // (again in a climb after a diversion)
+        if (f.st.route.mid) return;
+        const a = NAV.find(f.st.route.from),
+          t = f.st;
+        put(e.ms, 'crew', 'POSITIVE RATE, GEAR UP', 3);
+        over(
+          e.ms,
+          a,
+          a.freq.D ? 'D' : 'A',
+          'AIRBORNE, CLIMBING FL 100',
+          `IDENTIFIED, CLIMB ${height(Math.min(t.route.level * 100, 24000))}, PROCEED DIRECT ${fixOf(t.route.pts)}`,
+          `CLIMB ${height(Math.min(t.route.level * 100, 24000))}, DIRECT ${fixOf(t.route.pts)}`,
+          38
+        );
+      },
+      CRUISE: (e, f) => put(e.ms, 'crew', `LEVEL AT ${height(f.st.route.level * 100)}`),
+      DESCENT(e, f) {
+        const g = Math.max(10000, Math.round((NAV.find(f.st.to).elev + 6000) / 1000) * 1000);
+        if (f.st.route.level * 100 > g + 2000)
+          talk(e.ms, '', '', `DESCEND ${height(g)} WHEN READY`, `DESCEND ${height(g)}`, 0);
+      },
+      DIVERT(e, f) {
+        const b = NAV.find(e.to);
+        talk(
+          e.ms,
+          '',
+          '',
+          `ROGER, RECLEARED TO ${city(b)}, DIRECT ${e.name}, EXPECT RWY ${e.arr}`,
+          `DIRECT ${e.name}, RWY ${e.arr}`,
+          1
+        );
+      },
+      DIRECT: e => talk(e.ms, '', '', `PROCEED DIRECT ${e.name}`, `DIRECT ${e.name}`, 1),
+      APPROACH(e, f) {
+        const b = NAV.find(f.st.to);
+        if (once('app', f.st.trip)) arrive(e.ms, f, b);
+        talk(
+          e.ms,
+          '',
+          '',
+          `CLEARED ILS APPROACH RWY ${f.st.route.arr}, REPORT ESTABLISHED`,
+          `CLEARED ILS ${f.st.route.arr}`,
+          6
+        );
+      },
+      DOWN(e) {
+        put(e.ms, 'crew', `TOUCHDOWN ${e.fpm} FPM`);
+        put(e.ms, 'crew', 'REVERSERS, SPOILERS', 1);
+      },
+      CLEAR(e, f) {
+        const b = NAV.find(f.st.to);
+        over(
+          e.ms,
+          b,
+          'G',
+          `RUNWAY VACATED ${e.exit}`,
+          `TAXI TO STAND ${e.stand} VIA ${e.via.join(' ')}`,
+          `STAND ${e.stand} VIA ${e.via.join(' ')}`,
+          0
+        );
+      },
+      SHUTDOWN(e, f) {
+        const b = NAV.find(f.st.to);
+        put(e.ms, 'crew', `ON STAND, ENGINES OFF. WELCOME TO ${city(b)}`, 9);
+      },
+    };
+    /* the arrival's first call */
+    function arrive(ms, f, b) {
+      const cap = Math.round((b.elev + 2200) / 100) * 100;
+      over(
+        ms,
+        b,
+        'A',
+        `DESCENDING ${height(Math.max(10000, b.elev + 6000))}`,
+        `DESCEND ${cap} FEET, ${press(b, AIR.qnh(b.lat, b.lon, f.st.ms))}, EXPECT ILS RWY ${f.st.route.arr}`,
+        `DESCEND ${cap} FEET, ILS ${f.st.route.arr}`,
+        0
+      );
+    }
+    function hear(e, f) {
+      if (SAY[e.k]) SAY[e.k](e, f);
+    }
+    /* what nobody asks for but time and place: from one control to the next, to the approach, to the tower */
+    function watch(f) {
+      const t = f.st,
+        ms = t.ms;
+      if (!t.to || !(f.S.ra > 0)) return;
+      const b = NAV.find(t.to);
+      if (
+        ['CLIMB', 'CRUISE', 'DESCENT'].includes(t.phase) &&
+        f.S.alt - t.ground > 14500 &&
+        Math.abs(ms - st.looked) > 45000
+      ) {
+        st.looked = ms;
+        // the nearest big airport names the sector; over an ocean there is none, only a radio
+        let near = null,
+          least = 700;
+        for (const [i, d] of NAV.nearAirports(t.lat, t.lon, 700)) {
+          if (NAV.airports[i].sched === 2) {
+            [near, least] = [NAV.airports[i], d];
+            break;
+          }
+        }
+        const key = near ? near.icao + (least > 330 ? '*' : '') : '*',
+          old = st.sector && NAV.find(st.sector.replace('*', '')),
+          stay =
+            old &&
+            near &&
+            NAV.dist(t.lat, t.lon, old.lat, old.lon) < least * 1.35 &&
+            st.sector.includes('*') === key.includes('*');
+        if (key !== st.sector && !stay && near && t.togo > 90) {
+          st.sector = key;
+          if (key.includes('*')) {
+            const name = `${city(near)} RADIO`;
+            if (st.on !== name) {
+              st.on = name;
+              put(ms, 'head', `${name} ${(5.5 + (hash(near.icao) % 80) * 0.1).toFixed(3)} HF`);
+              put(ms, 'us', `${name}, ${call}, ${t.route.pts[t.leg].name} NEXT, ${height(f.S.alt)}`);
+              put(ms, 'atc', `${call}, ROGER, REPORT ${t.route.pts[t.leg].name}`);
+            }
+          } else {
+            const up = t.phase === 'CLIMB' && f.S.alt < t.route.level * 100 - 1500;
+            over(
+              ms,
+              near,
+              'E',
+              up ? `CLIMBING ${height(Math.min(t.route.level * 100, 24000))}` : height(f.S.alt),
+              up ? `RADAR CONTACT, CLIMB ${height(t.route.level * 100)}` : 'RADAR CONTACT, MAINTAIN',
+              up ? `CLIMB ${height(t.route.level * 100)}` : ''
+            );
+          }
+        }
+      }
+      if (t.togo < 55 && t.phase === 'DESCENT' && once('app', t.trip)) arrive(ms, f, b);
+      if (t.togo < 9.5 && t.phase === 'APPROACH' && once('tower', t.trip)) {
+        const w = AIR.wind(b.lat, b.lon, b.elev, ms);
+        over(
+          ms,
+          b,
+          'T',
+          `ESTABLISHED ILS ${t.route.arr}`,
+          `WIND ${three(NAV.magnetic(w.dir, b.lat, b.lon))} DEGREES ${Math.round(w.kt)} KNOTS, RWY ${t.route.arr}, CLEARED TO LAND`,
+          `CLEARED TO LAND ${t.route.arr}`,
+          0
+        );
+      }
+      if (t.phase === 'APPROACH' && t.togo < 5) {
+        if (f.S.ra < 1000 && once('1000', t.trip)) put(ms, 'crew', 'ONE THOUSAND, STABLE');
+        if (f.S.ra < 210 && once('min', t.trip)) put(ms, 'crew', 'MINIMUMS. LANDING');
+      }
+    }
+    /* what has been said by now */
+    function tick(f) {
+      watch(f);
+      const out = [];
+      while (st.q.length && st.q[0].ms <= f.st.ms) out.push(st.q.shift());
+      return out;
+    }
+    /* the clock was set: nothing waits to be said at an hour that is long off */
+    function reset() {
+      st.q.length = 0;
+      st.end = st.looked = 0;
+    }
+    return {
+      st,
+      reset,
+      hear,
+      tick,
+      set call(c) {
+        call = c;
+      },
+      get call() {
+        return call;
+      },
+    };
+  }
+  return { create, city, freq };
+})();

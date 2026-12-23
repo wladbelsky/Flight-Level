@@ -85,6 +85,66 @@
       "value": "60"
      }
     ]
+   },
+   "autonext": {
+    "order": 2,
+    "text": "Choose the next airport by itself",
+    "type": "bool",
+    "value": true
+   },
+   "nextspan": {
+    "order": 3,
+    "text": "Length of such flights",
+    "type": "combo",
+    "value": "medium",
+    "options": [
+     {
+      "label": "Short",
+      "value": "short"
+     },
+     {
+      "label": "Medium",
+      "value": "medium"
+     },
+     {
+      "label": "Long",
+      "value": "long"
+     },
+     {
+      "label": "Any",
+      "value": "any"
+     }
+    ]
+   },
+   "maxaway": {
+    "order": 4,
+    "text": "Flies while closed, up to",
+    "type": "combo",
+    "value": "8",
+    "options": [
+     {
+      "label": "Not at all",
+      "value": "0"
+     },
+     {
+      "label": "2 hours",
+      "value": "2"
+     },
+     {
+      "label": "8 hours",
+      "value": "8"
+     },
+     {
+      "label": "1 day",
+      "value": "24"
+     }
+    ]
+   },
+   "callsign": {
+    "order": 5,
+    "text": "Callsign",
+    "type": "textinput",
+    "value": "TANGENT 417"
    }
   }
  }

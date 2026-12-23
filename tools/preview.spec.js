@@ -6,37 +6,23 @@ const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
 
 /* `until`: the flight is flown on till this is so; `set`: what is set on the panel then */
+const T = 'from=UAAA&to=UACC&seed=3&';
 const SHOTS = [
+  { name: 'atc-taxi', query: T + 'hour=16.4&rel=114', until: "FLY.st.phase === 'HOLD'" },
   {
-    name: 'map-taxi',
-    query: 'from=EGLL&to=LFPG&seed=4&hour=16.4&rel=114',
-    until: "FLY.st.phase === 'TAXI' && FLY.st.t > 40",
+    name: 'atc-cruise-legs',
+    query: T + 'hour=18.6&rel=103',
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.leg > 3",
+    set: "DESK.press('fnLEGS'); DESK.press('lskL4')",
   },
   {
-    name: 'map-almaty',
-    query: 'from=UAAA&to=UACC&seed=3&hour=18.6&rel=103',
-    until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 7500",
-    nd: 3,
+    name: 'atc-divert',
+    query: T + 'hour=12&rel=100',
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.leg > 4",
+    set: "for (const c of 'UATE') DESK.press('k' + c); DESK.press('EXEC'); for (let i = 0; i < 90; i++) { FLY.step(1); LOG.take(); }",
+    nd: 6,
   },
-  {
-    name: 'map-alps',
-    query: 'from=LSGG&to=LIMC&seed=4&hour=12&rel=100',
-    until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 9500",
-    nd: 4,
-  },
-  {
-    name: 'map-airways',
-    query: 'from=EDDF&to=LEMD&seed=4&hour=1',
-    until: "FLY.st.phase === 'CRUISE'",
-    nd: 4,
-    set: 'DESK.layers.AWY = true; DESK.layers.WPT = false',
-  },
-  {
-    name: 'map-atlantic',
-    query: 'from=EGLL&to=KJFK&seed=4&hour=16.4&rel=114',
-    until: "FLY.st.phase === 'CRUISE' && FLY.st.togo < 1500",
-    nd: 7,
-  },
+  { name: 'atc-landing-night', query: T + 'hour=1', until: "FLY.st.phase === 'APPROACH' && FLY.st.togo < 1.2" },
 ];
 for (const s of SHOTS)
   test(s.name, async ({ wp, page }) => {
@@ -46,7 +32,10 @@ for (const s of SHOTS)
     await wp.eval(
       ([until, nd, set]) => {
         const f = new Function('return ' + until);
-        for (let i = 0; i < 40000 && !f(); i++) FLY.step(0.5);
+        for (let i = 0; i < 40000 && !f(); i++) {
+          FLY.step(0.5);
+          LOG.take();
+        }
         step(0);
         if (nd !== undefined) {
           KNOBS.to('ndrange', (DESK.ndRange = nd));

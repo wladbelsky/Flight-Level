@@ -22,7 +22,7 @@ const CDU = {
   H: 896,
   ROWS: 11,
   COLS: 28,
-  COL: { g: '#5dff8b', c: '#8fe9ff', a: '#ffc14d', w: '#f4f6f0', d: '#2f9d58' },
+  COL: { g: '#5dff8b', c: '#8fe9ff', a: '#ffc14d', w: '#f4f6f0', d: '#2f9d58', m: '#ff7ddb' },
   screen(cx, cy) {
     const w = 21.4,
       h = 17.6,
@@ -91,8 +91,8 @@ const CDU = {
     for (const a of [-1, 1])
       for (const b of [-1, 1]) KIT.screw(cx + a * (w / 2 - 0.45), cy + b * (h / 2 - 0.45), z, 0.9);
   },
-  /* `rows`: up to ROWS of [text, colour key]; `pad`: what is typed; `note`: a message in the line's place */
-  draw({ title, page, rows, pad, note }) {
+  /* a page (js/pages.js); `pad`: what is typed; `note`: a message in the line's place; `ask`: what waits for EXEC */
+  draw({ title, page, rows, plain, pad, note, ask }) {
     const g = this.g,
       { W, H, COL } = this,
       line = (s, x, y, size, col, al = 'left', weight = 400) => {
@@ -106,10 +106,20 @@ const CDU = {
     g.textBaseline = 'alphabetic';
     line(title, W / 2, 68, 50, COL.w, 'center');
     line(page, W - 36, 66, 36, COL.g, 'right');
-    rows.forEach(([s, c], i) => line(s, 36, 144 + i * 59, 45, COL[c]));
+    if (plain) rows.forEach(([s, c], i) => line(s, 36, 144 + i * 59, 45, COL[c]));
+    else
+      // (each large line beside its key: js/cdu.js `screen`)
+      rows.forEach((q, i) => {
+        const y = 188 + i * 123.6;
+        if (q.label) line(q.label, 52, y - 50, 31, COL.c);
+        if (q.m) line(q.m, W - 52, y - 50, 31, COL.c, 'right');
+        if (q.l) line(q.l, 36, y, 47, COL[q.c || 'g']);
+        if (q.r) line(q.r, W - 36, y, 47, COL[q.d || 'g'], 'right');
+      });
     g.fillStyle = '#1d6b39';
     g.fillRect(36, H - 110, W - 72, 3);
     if (note) line(note, 36, H - 42, 48, COL.a);
+    else if (ask) line(ask + ' ?', 36, H - 42, 48, COL.w);
     else {
       line('TO', 36, H - 42, 44, COL.g);
       line(pad || '----', 124, H - 42, 56, pad ? COL.w : COL.d, 'left', 700);

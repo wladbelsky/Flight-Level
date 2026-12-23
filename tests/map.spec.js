@@ -96,6 +96,21 @@ test('the mountains beside a low aeroplane are red, under a high one they are no
   expect(high[1]).toBeLessThan(500);
 });
 
+test('on the way in to land the flat ground round the airport is no warning', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  const amber = await wp.eval(() => {
+    for (let i = 0; i < 20000 && !(FLY.st.phase === 'APPROACH' && FLY.st.togo < 1.2); i++) FLY.step(0.5);
+    DESK.ndMode = 2;
+    DESK.ndRange = 1;
+    ND.draw(FLY.S, DESK);
+    const d = ND.g.getImageData(0, 0, ND.W, ND.H).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 90 && d[i + 1] > 50 && d[i + 2] < 40 && d[i] > d[i + 1]) n++;
+    return n / (ND.W * ND.H);
+  });
+  expect(amber).toBeLessThan(0.02);
+});
+
 test('the ground is drawn in slices beside the old picture, which stays till it is done', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
   const r = await wp.eval(() => {
@@ -133,11 +148,12 @@ test('the crew chooses the range by the phase; one’s own choice stands till th
 
 test('a long line of the log goes on in the next one, nothing is cut off', async ({ wp }) => {
   await wp.boot();
-  const r = await wp.eval(() => {
-    LOG.lines.length = 0;
-    LOG.add(0, 'TAXI RWY 36 VIA B L A A8 C C1');
-    return LOG.lines.map(l => l[0]);
-  });
-  expect(r.join(' ').split(/\s+/).join(' ')).toBe('0000 TAXI RWY 36 VIA B L A A8 C C1');
+  const said = 'TANGENT 417, TAXI TO HOLDING POINT A8 RWY 36 VIA B L A A8 C C1',
+    r = await wp.eval(said => {
+      LOG.lines.length = 0;
+      LOG.add({ ms: 0, who: 'atc', text: said });
+      return LOG.wrapped().map(l => l[0]);
+    }, said);
+  expect(r.join(' ').split(/\s+/).join(' ')).toBe(said);
   expect(Math.max(...r.map(l => l.length))).toBeLessThanOrEqual(28);
 });

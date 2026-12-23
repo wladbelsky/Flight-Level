@@ -59,6 +59,10 @@ const SETTINGS = (() => {
         el = Object.assign(document.createElement('input'), { type: 'checkbox' });
         el.checked = !!value(k, d);
         el.onchange = () => set(k, el.checked);
+      } else if (d.type === 'textinput') {
+        el = Object.assign(document.createElement('input'), { type: 'text', maxLength: 16 });
+        el.value = value(k, d);
+        el.onchange = () => set(k, el.value);
       } else continue;
       el.id = 'set-' + k;
       row.append(el);

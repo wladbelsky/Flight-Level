@@ -25,6 +25,26 @@ const PROP = {
   timescale: v => {
     CFG.timeScale = clamp(+v || 1, 1, 60);
   },
+  autonext: v => {
+    DESK.autoNext = !!v;
+    if (ready) DESK.lamps();
+  },
+  nextspan: v => {
+    CFG.span = PAGES.SPAN[v] ? v : 'medium';
+  },
+  maxaway: v => {
+    CFG.maxAway = clamp(+v || 0, 0, 72);
+  },
+  callsign: v => {
+    CFG.call = (
+      String(v || '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9 ]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim() || CALLSIGN
+    ).slice(0, 16);
+    if (ATIS) ATIS.call = CFG.call;
+  },
   parallax: v => {
     CFG.parallax = !!v;
   },
@@ -36,8 +56,26 @@ const PROP = {
   },
 };
 function applyUserProperties(p) {
-  for (const k in p) if (PROP[k] && p[k] && 'value' in p[k]) PROP[k](p[k].value);
+  for (const k in p) if (PROP[k] && p[k] && 'value' in p[k]) PROP[k](CFG.we ? CHOSEN.of(k, p[k].value) : p[k].value);
+  DESK.cduDirty = true;
   dirty = true;
+}
+/* A setting changed on the panel (the terminal's SETUP). Wallpaper Engine hands its own value over at every start and the
+   page cannot change it: the panel's stands till the property itself is changed */
+const CHOSEN = {
+  of(k, v) {
+    const c = (STORE.get('chosen') || {})[k];
+    return c && String(c.of) === String(v) ? c.is : v;
+  },
+};
+function choose(k, v) {
+  if (!CFG.we) return SETTINGS.set(k, v);
+  const we = STORE.get('we') || {},
+    all = STORE.get('chosen') || {};
+  all[k] = { of: we[k] ? we[k].value : WE_PROPERTIES[k].value, is: v };
+  STORE.set('chosen', all);
+  PROP[k](v);
+  DESK.cduDirty = true;
 }
 /* WE hands its properties over once: a reloaded page gets none, so the last ones are kept and replayed at start */
 window.wallpaperPropertyListener = {
@@ -52,6 +90,7 @@ window.wallpaperPropertyListener = {
   },
   setPaused(p) {
     paused = p;
+    if (p) SAVE.put();
   },
 };
 
@@ -258,48 +297,40 @@ const HAND = {
 };
 
 /* ---------- the flight, and what is said of it ---------- */
-let FLY = null;
+let FLY = null,
+  ATIS = null; // (the controllers: js/atc.js)
 const LOG = {
-  lines: [], // [text, colour], the newest last
-  add(ms, s, c = 'g') {
-    const d = new Date(ms),
-      t = String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
-    // (what is longer than the screen is wide goes on in the next line)
-    let line = t;
-    for (const w of s.split(' ')) {
-      if (line.length + 1 + w.length > CDU.COLS) {
-        this.lines.push([line, c]);
-        line = '    ';
+  lines: [], // { ms, who, text }, the newest last
+  MOST: 400,
+  COLOR: { head: 'c', atc: 'g', us: 'w', crew: 'a', note: 'a' },
+  cut: null,
+  /* the lines as they stand on the screen: [text, colour] */
+  wrapped() {
+    if (this.cut) return this.cut;
+    const out = [];
+    for (const { ms, who, text } of this.lines) {
+      const c = this.COLOR[who] || 'g';
+      let line = who === 'head' || who === 'crew' || who === 'note' ? PAGES.hhmm(ms) : who === 'us' ? ' -' : '';
+      for (const w of text.split(' ')) {
+        if (line && line.length + 1 + w.length > CDU.COLS) {
+          out.push([line, c]);
+          line = '  ';
+        }
+        line += (line ? ' ' : '') + w;
       }
-      line += ' ' + w;
+      out.push([line, c]);
     }
-    this.lines.push([line, c]);
-    if (this.lines.length > 200) this.lines.shift();
-    DESK.cduDirty = true;
+    return (this.cut = out);
   },
-  /* the plain course of the flight, till the controllers speak (stage 6) */
-  SAY: {
-    ROUTE: e => [`FLIGHT TO ${e.to}`, 'c'],
-    PUSH: () => ['PUSH BACK, ENGINE START'],
-    TAXIVIA: e => [`TAXI RWY ${e.run} VIA ${e.via.join(' ')}`],
-    STOP: e => [`HOLD SHORT RWY ${e.run}`, 'a'],
-    GO: () => ['CROSS RUNWAY'],
-    HOLD: () => ['HOLDING POINT', 'a'],
-    LINEUP: () => ['LINE UP AND WAIT'],
-    TAKEOFF: () => ['TAKE-OFF', 'w'],
-    CLIMB: () => ['AIRBORNE', 'w'],
-    CRUISE: () => [`CRUISE FL${FLY.st.route.level}`],
-    DESCENT: () => ['TOP OF DESCENT'],
-    APPROACH: () => [`APPROACH RWY ${FLY.st.route.arr}`],
-    DOWN: e => [`TOUCHDOWN ${e.fpm} FPM`, 'w'],
-    CLEAR: e => [`EXIT ${e.exit}, STAND ${e.stand}`],
-    SHUTDOWN: () => ['ENGINES OFF'],
+  add(l) {
+    this.lines.push(l);
+    if (this.lines.length > this.MOST) this.lines.splice(0, 50);
+    this.cut = null;
+    if (DESK.page === 'LOG') DESK.cduDirty = true;
   },
   take() {
-    for (const e of FLY.events.splice(0)) {
-      const f = this.SAY[e.k];
-      if (f) this.add(e.ms, ...f(e));
-    }
+    for (const e of FLY.events.splice(0)) ATIS.hear(e, FLY);
+    for (const l of ATIS.tick(FLY)) this.add(l);
   },
 };
 /* faster than time only high up, so that a take-off and a landing are seen as they are */
@@ -308,22 +339,44 @@ function pace() {
   return CFG.timeScale > 1 && ['CLIMB', 'CRUISE', 'DESCENT'].includes(S.phase) && S.ra > 10000 ? CFG.timeScale : 1;
 }
 function startFlight() {
-  const from = (URLQ.get('from') || 'UAAA').toUpperCase();
+  // ?from=UAAA&to=UACC&ahead=900: the flight so many seconds on (tests, review sheets); nothing is kept of it
+  SAVE.off = URLQ.has('from') || URLQ.has('to');
+  const kept = SAVE.take();
+  if (kept) {
+    FLY = kept.flight;
+    ATIS = kept.atc;
+    LOG.take();
+    if (kept.away > 5) SAVE.away(kept.away);
+    return;
+  }
+  const from = NAV.find(URLQ.get('from') || 'UAAA');
   FLY = FLIGHT.create({
-    at: NAV.find(from) ? NAV.find(from).icao : 'UAAA',
+    at: from ? from.icao : 'UAAA',
     ms: Date.now(),
     seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
   });
-  // ?to=UACC&ahead=900: the flight so many seconds on (tests, review sheets)
+  ATIS = ATC.create({ call: CFG.call });
   if (URLQ.has('to')) FLY.go(URLQ.get('to'));
-  if (URLQ.has('ahead')) for (let t = +URLQ.get('ahead'); t > 0; t--) FLY.step(1);
+  if (URLQ.has('ahead'))
+    for (let t = +URLQ.get('ahead'); t > 0; t--) {
+      FLY.step(1);
+      LOG.take();
+    }
   LOG.take();
+}
+/* after a flight faster than time the cockpit's clock is ahead: on the stand, in real time again, it is set right */
+function setClock() {
+  if (FLY.st.phase !== 'PARK' || CFG.timeScale !== 1 || SAVE.off || FLY.st.ms - Date.now() < 60e3) return;
+  FLY.st.ms = Date.now();
+  ATIS.reset();
 }
 /* the panel after the flight: the crew's settings, the lamps, the little shaking of the ground */
 function follow(dt) {
   const S = FLY.S,
     st = FLY.st;
+  setClock();
   FLY.st.auto = DESK.autoNext;
+  FLY.st.span = PAGES.SPAN[CFG.span];
   LOG.take();
   S.near = st.togo < ROUTE.FINAL;
   if (S.gs > 4 && S.ra === 0) {
@@ -343,16 +396,20 @@ function follow(dt) {
   LAMPS.set('fuellow', st.fuel < 2600 ? 0.85 : 0);
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
+  // (a page of numbers is written anew every second or two; what is typed at once)
+  if (DESK.page !== 'LOG' && T - DESK.wrote > 1.5) DESK.cduDirty = true;
   if (DESK.cduDirty) {
     DESK.cduDirty = false;
+    DESK.wrote = T;
     DESK.lamps();
-    const n = CDU.ROWS;
+    const p = PAGES.ALL[DESK.page].show();
+    DESK.leaf = clamp(DESK.leaf, 0, p.n - 1);
     CDU.draw({
-      title: 'FLIGHT LOG',
-      page: '1/' + Math.max(1, Math.ceil(LOG.lines.length / n)),
-      rows: LOG.lines.slice(-n),
+      ...p,
+      page: DESK.leaf + 1 + '/' + p.n,
       pad: DESK.pad,
       note: DESK.note,
+      ask: DESK.pend && DESK.pend.say,
     });
   }
 }
@@ -432,9 +489,12 @@ let lastMs = 0;
 function frame(ms) {
   VSYNC.tick(ms);
   if (VSYNC.skip(ms)) return;
-  const dt = Math.min((ms - lastMs) / 1000, 0.25);
-  lastMs = ms;
   if (paused) return;
+  const gap = (ms - lastMs) / 1000,
+    dt = Math.min(gap, 0.25);
+  lastMs = ms;
+  // (hidden, asleep, paused: made up at once; a hidden page that is still drawn now and then too)
+  if (gap > 0.3) SAVE.away(gap - dt);
   const t0 = performance.now();
   for (let t = dt; t > 1e-6; t -= 0.05) step(Math.min(0.05, t));
   lightNow();
@@ -450,6 +510,7 @@ function frame(ms) {
   }
   PERF.sample(ms, t1 - t0, performance.now() - t1);
   GPU.read(ms);
+  if (RT() - SAVE.at > SAVE.EVERY) SAVE.put();
 }
 
 /* ---- How fast it runs: in Wallpaper Engine, Settings → General → "CEF devtools port", open it in Chrome, pick the
@@ -531,7 +592,7 @@ function perfReport(sec = 30) {
 
 async function init() {
   const we = STORE.get('we');
-  if (we) for (const k in we) if (PROP[k]) PROP[k](we[k].value);
+  if (we) for (const k in we) if (PROP[k]) PROP[k](CHOSEN.of(k, we[k].value));
   SETTINGS.preload();
   try {
     await Promise.all([KIT.fonts(), CHART.load()]);
@@ -549,6 +610,8 @@ async function init() {
     HAND.init();
     SETTINGS.init();
     addEventListener('resize', resize);
+    addEventListener('pagehide', () => SAVE.put());
+    document.addEventListener('visibilitychange', () => document.hidden && SAVE.put());
     await warm();
     shadersReady = true;
     document.getElementById('splash').classList.add('off');

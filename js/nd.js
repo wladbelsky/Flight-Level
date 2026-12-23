@@ -248,7 +248,13 @@ const ND = {
   /* the ground in coarse squares, as such a display shows it: red above the aeroplane, amber about its height, green
      under it; further down only how the land lies, faintly */
   CELL: 7,
+  CALM: 500, // ft over an airport's own height: ground no higher is nothing to warn of near it
   *terrain(g, alt, M, px, lat, lon) {
+    let calm = -1e9;
+    for (const c of [FLY.st.at, FLY.st.to]) {
+      const a = c && NAV.find(c);
+      if (a && NAV.dist(lat, lon, a.lat, a.lon) < 25) calm = Math.max(calm, a.elev + this.CALM);
+    }
     const n = Math.ceil((2 * M) / this.CELL),
       cv = this.tcv || (this.tcv = KIT.canvas(n, n)),
       t = cv.getContext('2d'),
@@ -267,9 +273,9 @@ const ND = {
           odd = (i + j) & 1;
         if (h < 60) continue;
         let c;
-        if (up > 2000) c = odd ? [176, 24, 15, 230] : [92, 10, 6, 220];
-        else if (up > -500) c = odd || up > 1200 ? [196, 132, 18, 215] : [104, 68, 7, 200];
-        else if (up > -2000) c = odd ? [30, 150, 50, 215] : [14, 80, 26, 190];
+        if (h > calm && up > 2000) c = odd ? [176, 24, 15, 230] : [92, 10, 6, 220];
+        else if (h > calm && up > -500) c = odd || up > 1200 ? [196, 132, 18, 215] : [104, 68, 7, 200];
+        else if (h > calm && up > -2000) c = odd ? [30, 150, 50, 215] : [14, 80, 26, 190];
         else {
           // how the land lies: dark green, olive, brown, grey
           const k = Math.min(1, h / 16000);

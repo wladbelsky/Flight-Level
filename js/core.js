@@ -53,11 +53,16 @@ const CFG = {
   bottom: 0, // px at the foot of the screen left to the task bar
   light: 100, // %: the panel's own lighting by night
   hour: null, // the light of this hour, or null: the sun where the aeroplane is
+  span: 'medium', // how long the flights are that are chosen by themselves (js/pages.js: SPAN)
+  maxAway: 8, // hours: how much of the time nobody looked is flown at most
+  call: 'TANGENT 417', // our callsign
   timeScale: 1, // how many times faster than time it flies, high up
   samples: 4,
   dpr: 2,
   perf: STORE.get('perf') || {},
 };
+
+const CALLSIGN = CFG.call;
 
 /* the card's name, asked as the renderer asks (high-performance: a PC with a card and Intel graphics is judged by the
    card); the probe context is let go at once */

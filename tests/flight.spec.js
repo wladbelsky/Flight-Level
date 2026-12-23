@@ -174,6 +174,90 @@ for (const [name, lo, hi, n, parts] of [
       expect(bad, bad.join('\n')).toEqual([]);
     });
 
+test('sent elsewhere on the way, straight to a point, to another runway: it lands there all the same', () => {
+  const rnd = stream(SEED * 37),
+    A = NAV.airports.filter(a => a.sched),
+    bad = [],
+    said = {};
+  let n = 0;
+  while (n < 26) {
+    const a = A[Math.floor(rnd() * A.length)],
+      b = A[Math.floor(rnd() * A.length)],
+      d = NAV.dist(a.lat, a.lon, b.lat, b.lon);
+    if (d < 250 || d > 1500) continue;
+    n++;
+    const f = FLIGHT.create({
+      at: a.icao,
+      ms: Date.UTC(2026, 8, 1) + n * 9e6,
+      seed: n,
+      auto: false,
+      wait: 1,
+      quick: true,
+    });
+    if (f.go(b.icao)) continue;
+    const name = `${a.icao}-${b.icao}`,
+      // when: from the push-back to late in the descent
+      when = rnd() * 1.15;
+    let t = 0,
+      asked = 0,
+      goal = b.icao;
+    while (t < 20 * 3600) {
+      f.step(1);
+      t++;
+      const st = f.st,
+        done = st.to && st.route && f.S.ra > 0 ? 1 - st.togo / st.route.nm : st.phase === 'TAXI' ? 0 : -1;
+      if (!asked && done >= Math.min(when, 0.92) - 0.02 && done >= 0) {
+        asked = 1;
+        const what = n % 3;
+        let why;
+        if (what === 0) {
+          const c = NAV.nearAirports(st.lat, st.lon, 600)
+              .map(([i]) => NAV.airports[i])
+              .filter(c => c.sched && c.icao !== b.icao),
+            to = c[Math.floor(rnd() * c.length)];
+          why = f.go(to.icao);
+          if (!why && !st.then) goal = to.icao;
+          st.then = null;
+        } else if (what === 1) {
+          const L = f.legs();
+          why = f.direct(L[Math.floor(L.length / 2)].i);
+        } else {
+          const e = b.ends.filter(e => e.len >= ROUTE.NEED && e.id !== st.route.arr)[0];
+          why = e ? f.land(e.id) : 'none';
+        }
+        said[why || 'done'] = (said[why || 'done'] || 0) + 1;
+      }
+      if (Math.abs(f.S.roll) > 27.5) {
+        bad.push(`${name}: bank ${f.S.roll}`);
+        break;
+      }
+      if (!Number.isFinite(st.lat + st.alt + st.tas)) {
+        bad.push(`${name}: lost`);
+        break;
+      }
+      if (st.phase === 'PARK' && !st.to) break;
+    }
+    const L = f.st.land;
+    if (f.st.at !== goal) bad.push(`${name}: at ${f.st.at}, not ${goal} (${f.st.phase})`);
+    if (L && (L.fpm < -520 || L.u < 60 || L.u > 1500 || Math.abs(L.off) > 25))
+      bad.push(`${name}: ${JSON.stringify(L)}`);
+    if (f.st.fuel < 1500) bad.push(`${name}: ${f.st.fuel.toFixed(0)} kg left`);
+  }
+  console.log('asked in the air: ' + JSON.stringify(said));
+  expect(bad, bad.join('\n')).toEqual([]);
+  expect(said.done).toBeGreaterThan(8);
+});
+
+test('a destination given too late for this flight is the next one', () => {
+  const f = FLIGHT.create({ at: 'UAAA', ms: 1e12, seed: 5, auto: false, wait: 1, quick: true });
+  f.go('UACC');
+  for (let i = 0; i < 20000 && f.st.phase !== 'APPROACH'; i++) f.step(1);
+  expect(f.go('UATE')).toBe('');
+  expect([f.st.to, f.st.then]).toEqual(['UACC', 'UATE']);
+  for (let i = 0; i < 4000 && f.st.to !== 'UATE'; i++) f.step(1);
+  expect([f.st.at, f.st.to, f.st.then]).toEqual(['UACC', 'UATE', null]);
+});
+
 test('what is kept is enough to fly on from: the same flight comes of it', () => {
   const a = FLIGHT.create({ at: 'UAAA', ms: 1e12, seed: 5, auto: false, wait: 1, quick: true });
   expect(a.go('UACC')).toBe('');
@@ -208,4 +292,7 @@ test('a destination it cannot fly to is refused, with the reason', () => {
   expect(f.go('UAAA')).toBe('ALREADY THERE');
   expect(f.go('SCEL')).toBe('BEYOND RANGE');
   expect(f.go('NQZ')).toBe('');
+  expect(f.go('UACC')).toBe('ALREADY GOING THERE');
+  expect(f.direct(3)).toBe('ONLY IN FLIGHT');
+  expect(f.land('99')).toBe('NOT IN DATA BASE');
 });

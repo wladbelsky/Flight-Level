@@ -24,7 +24,10 @@ const DESK = {
   pad: '',
   note: '',
   page: 'LOG',
+  leaf: 0, // which leaf of it
+  pend: null, // what waits for EXEC: { say, run }
   cduDirty: true,
+  wrote: -9,
   ndDirty: true,
   LIGHT: [0.35, 0.55, 0.75, 0.88, 1, 1.15, 1.35],
   /* which modes put one another out */
@@ -120,12 +123,26 @@ const DESK = {
     if (id === 'gear') return;
     const nd = /^nd(.+)$/.exec(id),
       key = /^k(.+)$/.exec(id),
-      fn = /^fn(.+)$/.exec(id);
+      fn = /^fn(.+)$/.exec(id),
+      lsk = /^lsk(.)(.)$/.exec(id);
     if (nd) this.layers[nd[1]] = !this.layers[nd[1]];
     else if (key) this.type(key[1]);
     else if (fn) {
-      if (fn[1] === 'AUTONEXT') this.autoNext = !this.autoNext;
-      else if (fn[1] !== 'PREV' && fn[1] !== 'NEXT') this.page = fn[1];
+      if (fn[1] === 'AUTONEXT') choose('autonext', !this.autoNext);
+      else if (fn[1] === 'PREV' || fn[1] === 'NEXT') {
+        // (the log is read backwards: its first leaf is the newest)
+        const n = PAGES.ALL[this.page].show().n,
+          on = (fn[1] === 'NEXT') !== (this.page === 'LOG') ? 1 : -1;
+        this.leaf = clamp(this.leaf + on, 0, n - 1);
+      } else {
+        this.page = fn[1];
+        this.leaf = 0;
+        this.pend = null;
+        this.note = '';
+      }
+    } else if (lsk) {
+      const P = PAGES.ALL[this.page];
+      if (P.key && +lsk[2] <= PAGES.LEAF) P.key(lsk[1], +lsk[2] - 1);
     } else if (id === 'EXEC') this.exec();
     else if (['cmd', 'autothr'].includes(id)) this.on[id] = this.on[id] ? 0 : 1;
     else {
@@ -139,16 +156,30 @@ const DESK = {
     this.lamps();
     this.cduDirty = this.ndDirty = true;
   },
-  /* what is typed, done: an airport to fly to */
+  /* what was chosen or typed, done: an airport to fly to, or a point of the route to go straight to */
   exec() {
-    if (!this.pad) return;
-    const why = FLY.go(this.pad.trim());
-    if (why) this.note = why;
-    this.pad = '';
+    let why = '';
+    if (this.pend) {
+      why = this.pend.run();
+      this.pend = null;
+    } else {
+      const s = this.pad.trim();
+      if (!s) return;
+      const p = this.page === 'DIR' || this.page === 'LEGS' ? FLY.legs().find(p => p.name === s) : null;
+      why = p ? FLY.direct(p.i) : FLY.go(s);
+      this.pad = '';
+    }
+    this.note = why || '';
+    // (the answer is heard in the log)
+    if (!why) {
+      this.page = 'LOG';
+      this.leaf = 0;
+    }
   },
   PAD: 22, // the most that is typed
   type(c) {
     this.note = '';
+    this.pend = null;
     if (c === 'CLR') this.pad = this.pad.slice(0, -1);
     else if (c === 'DEL') this.pad = '';
     else if (c === '±')
@@ -160,7 +191,22 @@ const DESK = {
       LAMPS.set(id, this.on[id] ? 1 : 0);
     for (const l in this.layers) LAMPS.set('nd' + l, this.layers[l] ? 1 : 0);
     LAMPS.set('AUTONEXT', this.autoNext ? 1 : 0);
-    LAMPS.set('EXEC', this.pad ? 0.8 : 0);
+    LAMPS.set('EXEC', this.pad || this.pend ? 0.8 : 0);
+  },
+  /* what is kept of it (js/save.js) */
+  KEPT: ['dh', 'nav', 'lightAt', 'ndMode', 'layers', 'page'],
+  keep() {
+    const o = {};
+    for (const k of this.KEPT) o[k] = this[k];
+    return o;
+  },
+  take(o) {
+    if (!o) return;
+    for (const k of this.KEPT) if (typeof o[k] === typeof this[k] && k !== 'layers') this[k] = o[k];
+    for (const l in this.layers) if (o.layers && typeof o.layers[l] === 'boolean') this.layers[l] = o.layers[l];
+    this.lightAt = clamp(this.lightAt | 0, 0, 6);
+    this.ndMode = clamp(this.ndMode | 0, 0, 3);
+    if (!PAGES.ALL[this.page]) this.page = 'LOG';
   },
   step(dt) {
     if (this.chr === 1) this.chrono += dt;

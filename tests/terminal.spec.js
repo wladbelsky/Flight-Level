@@ -1,0 +1,204 @@
+// The terminal: its pages and keys; the flight kept, and flown on while nobody looks
+const { test, expect } = require('./support/harness');
+
+const press = (wp, ...ids) =>
+  wp.eval(ids => {
+    for (const id of ids) DESK.press(id);
+  }, ids);
+const page = wp =>
+  wp.eval(() => {
+    const p = PAGES.ALL[DESK.page].show();
+    return {
+      title: p.title,
+      n: p.n,
+      rows: p.rows.map(r => (p.plain ? r[0] : [r.l, r.r].filter(Boolean).join(' | '))),
+      note: DESK.note,
+      ask: DESK.pend && DESK.pend.say,
+    };
+  });
+
+test('every page opens, on the stand without a route and in flight; no line is wider than the screen', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'from=UAAA' });
+  const all = () =>
+    wp.eval(() => {
+      const out = [];
+      for (const k in PAGES.ALL) {
+        DESK.press('fn' + k);
+        for (let leaf = 0; leaf < 30; leaf++) {
+          const p = PAGES.ALL[k].show();
+          DESK.cduDirty = true;
+          __t.sim(0.05);
+          const long = p.rows.filter(r => (p.plain ? r[0].length : (r.l || '').length + (r.r || '').length) > CDU.COLS);
+          if (long.length) out.push(k + ': ' + JSON.stringify(long));
+          if (/undefined|NaN/.test(JSON.stringify(p.rows))) out.push(k + ': ' + JSON.stringify(p.rows));
+          if (DESK.leaf >= p.n - 1) break;
+          DESK.leaf++;
+        }
+      }
+      return out;
+    });
+  expect(await all()).toEqual([]);
+  await wp.eval(() => {
+    FLY.go('EGLL');
+    for (let i = 0; i < 4000; i++) {
+      FLY.step(1);
+      LOG.take();
+    }
+  });
+  expect(await all()).toEqual([]);
+});
+
+test('LEGS: a point chosen, EXEC, and it flies straight there', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2000' });
+  await press(wp, 'fnLEGS');
+  const want = (await page(wp)).rows[2].split(' | ')[0];
+  await press(wp, 'lskL3');
+  expect((await page(wp)).ask).toBe('DIRECT TO ' + want);
+  // CLR forgets it
+  await press(wp, 'kCLR', 'EXEC');
+  expect(await wp.eval(() => FLY.st.route.mid)).toBeFalsy();
+  await press(wp, 'lskR3', 'EXEC');
+  expect(await wp.eval(() => [FLY.st.route.pts[0].name, FLY.st.route.pts[1].name, DESK.page])).toEqual([
+    'PPOS',
+    want,
+    'LOG',
+  ]);
+});
+
+test('the arrival’s runway is chosen on its page', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2000' });
+  await press(wp, 'fnDEPARR');
+  const was = await wp.eval(() => FLY.st.route.arr),
+    p = await page(wp),
+    i = p.rows.findIndex(r => !r.includes('<SEL>'));
+  await press(wp, 'lskL' + (i + 1), 'EXEC');
+  const now = await wp.eval(() => FLY.st.route.arr);
+  expect(now).not.toBe(was);
+  expect(p.rows[i]).toContain('ILS ' + now);
+});
+
+test('the log is paged backwards, the newest first', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2000' });
+  const new1 = (await page(wp)).rows;
+  await press(wp, 'fnPREV');
+  const old = (await page(wp)).rows;
+  expect(old).not.toEqual(new1);
+  await press(wp, 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV');
+  expect((await page(wp)).rows[0]).toMatch(/ALMATY DELIVERY/);
+});
+
+test('a setting changed on the panel stands over Wallpaper Engine’s, till that is changed', async ({ wp, page: p }) => {
+  await wp.boot({ we: true });
+  await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
+  await press(wp, 'fnSETUP', 'lskL1', 'lskL2');
+  expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
+  await p.reload();
+  await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+  await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
+  expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
+  await wp.eval(() => __t.props({ timescale: '20' }));
+  expect(await wp.eval(() => CFG.timeScale)).toBe(20);
+});
+
+test('the flight is kept, and flown on for the time it was closed', async ({ wp, page: p }) => {
+  await wp.boot({ query: 'seed=3' });
+  const again = async () => {
+    await p.reload();
+    await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+  };
+  const at = () =>
+    wp.eval(() => ({
+      phase: FLY.st.phase,
+      trip: FLY.st.trip,
+      to: FLY.st.to,
+      at: FLY.st.at,
+      ms: FLY.st.ms,
+      now: Date.now(),
+      lines: LOG.lines.length,
+      seen: FLY.st.seen.length,
+    }));
+  await wp.eval(() => {
+    FLY.go('UACC');
+    for (let i = 0; i < 1800; i++) {
+      FLY.step(1);
+      LOG.take();
+    }
+    __t.clock(1800e3);
+    SAVE.put();
+  });
+  const a = await at();
+  await again();
+  const b = await at();
+  expect([b.phase, b.trip, b.to]).toEqual([a.phase, a.trip, 'UACC']);
+  expect(b.lines).toBeGreaterThanOrEqual(a.lines - 1);
+  // two hours on: it has landed, and as it chooses for itself it has gone on
+  await wp.eval(() => {
+    SAVE.put();
+    __t.clock(2 * 3600e3);
+    // (leaving the page keeps it once more, with the clock as it is: the time away is counted from the last look)
+    SAVE.off = true;
+  });
+  await again();
+  const c = await at();
+  expect(c.seen).toBeGreaterThan(0);
+  expect(c.trip).toBeGreaterThan(a.trip);
+  expect(Math.abs(c.ms - c.now)).toBeLessThan(60e3);
+  // three days: no more than eight hours of them are flown, the clock is right
+  await wp.eval(() => {
+    SAVE.put();
+    __t.clock(72 * 3600e3);
+    SAVE.off = true;
+  });
+  await again();
+  const d = await at();
+  expect(Math.abs(d.ms - d.now)).toBeLessThan(60e3);
+  expect(d.trip - c.trip).toBeLessThan(9);
+});
+
+test('what was kept and is broken is left alone: a new flight begins', async ({ wp, page: p }) => {
+  await wp.boot();
+  for (const bad of [
+    '{"v":1,"st":{"at":"UAAA","lat":1,"lon":2,"fuel":3,"phase":"NOWHERE"}}',
+    '{"v":1}',
+    '[]',
+    '7',
+    '{"v":1,"st":{"at":"XXXX"}}',
+  ]) {
+    await wp.eval(bad => {
+      SAVE.off = true;
+      localStorage.setItem('flightlevel.flight', bad);
+    }, bad);
+    await p.reload();
+    await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+    expect(await wp.eval(() => FLY.st.phase)).toBe('PARK');
+  }
+});
+
+test('a clock that ran ahead is set right on the stand, and the controllers still answer', async ({ wp }) => {
+  await wp.boot({ query: 'seed=3' });
+  const r = await wp.eval(() => {
+    const ahead = 9 * 3600e3;
+    FLY.st.ms += ahead;
+    FLY.st.wait = 30;
+    __t.sim(0.2);
+    const off = FLY.st.ms - Date.now();
+    FLY.go('UACC');
+    // in the air it is left alone: the sun would jump
+    const n = LOG.lines.length;
+    for (let i = 0; i < 1500; i++) {
+      FLY.step(1);
+      LOG.take();
+    }
+    const phase = FLY.st.phase,
+      said = LOG.lines.length - n,
+      ms = FLY.st.ms;
+    __t.sim(0.2);
+    return { off, phase, said, kept: Math.abs(FLY.st.ms - ms) < 1000 };
+  });
+  expect(Math.abs(r.off)).toBeLessThan(1000);
+  expect(['CLIMB', 'CRUISE']).toContain(r.phase);
+  expect(r.said).toBeGreaterThan(20);
+  expect(r.kept).toBe(true);
+});
