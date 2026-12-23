@@ -22,7 +22,7 @@ push only on the user's word.
 4. **Flight** — done (accepted 2026-12-23): physics, autopilot, push-back / engine start / taxi, every phase; the instruments, the map's route and the log follow it.
 5. **The map** — done (accepted 2026-12-23): modes, ranges, layers (ARPT STA WPT AWY TERR; WXR with stage 8), terrain, the airfield close up, T/C and T/D, the turn's trend.
 6. **Terminal and ATC** — done (accepted 2026-12-23): the terminal's pages, the controllers' speech with real frequencies, a new destination / a direct / another runway under way, AUTO NEXT, saving, time away.
-7. Controls: autopilot knobs, pressure, VOR / ILS, units, minimums.
+7. **Controls** — done (accepted 2026-12-24): the autopilot's knobs and buttons steer (and are taken back), VOR / ILS receiver, pressure, feet or metres, minimums, the gear lever; the callsign first on SETUP (the user, 2026-12-23: configurable).
 8. Light and weather: the sun by course and time, wind, turbulence, storms on the map and the way round them.
 9. Events and logbook: go-around, holding, alternate, small failures; hours, airports, landings.
 10. Release: optimisation on both PCs, Wallpaper Engine, README, cover.
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → sun → core → navdb → route → chart → air → plane → taxi → flight → atc → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → sun → core → navdb → route → chart → air → plane → taxi → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -52,6 +52,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
 | `js/chart.js` | `CHART`: `lines(kind, lat, lon, nm, draw)`, `height` / `smooth(lat, lon)` feet; `load()` before the start |
 | `js/atc.js` | **pure** `ATC.create({ call, st })`: `hear(event, flight)`, `tick(flight)` → lines { ms, who, text }; stations, frequencies (the airport's own, else always the same made-up one), handovers by place |
+| `js/radio.js` | **pure** `RADIO.read(mhz, course, lat, lon, ft)`: the VOR / DME / ILS heard; `ils(end)`, `best(...)` what a crew would tune |
 | `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, the layers `STILL` / `LIVE`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
 | `js/controls.js` | `DECK` (root, holes, `hits`, `find`, `still`), `KEYS`, `LAMPS`, `KNOBS` (free or with `stops`), `WINDOW` (frames, seven-segment numbers, counters, captions) |
 | `js/dials.js` | `DIALS`: `casing`, `needle`, `drum`, altimeter, attitude; `dials-fly.js`: airspeed, turn, compass, vertical speed, radio altimeter, clock; `dials-sys.js`: engines, flaps, gear. Each returns `set(values)` |
@@ -68,7 +69,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=16`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=19`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -107,7 +108,13 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - Settings can be changed on the terminal's SETUP page: in Wallpaper Engine the panel's choice (`CHOSEN`) stands till
   the property itself is changed; in a browser it is the drawer's setting.
 - An address with `from` or `to` neither reads nor keeps the saved flight (tests, sheets).
-- What the crew sets (`DESK.crew`) stands over what one turns after `MINE` s, till stage 7 lets it steer.
+- **By hand** (`hand(what, v)`, `give(what)`, state `st.ap`): heading, height (FL CH, V/S, ALT hold), speed; what is null in
+  `st.ap` is flown as planned. `guard` takes them back: ground within 1500 ft ahead (`o.ground`, the page gives
+  `CHART.smooth`), 33 miles before landing, fuel, `st.limit` s untouched (`CFG.handBack`). Back on the route: `rejoin`
+  (a point ahead, the approach anew, or a longer way round: `stretch`), `level` (climb, cruise or descent, by the profile).
+- The panel: a knob sets a window (`DESK.mine`, 45 s), its button lets it steer (`DESK.mode`), then the knob steers at once.
+- `S.src` says what the compass shows (js/main.js `receive`): LNAV; VOR with the map at VOR; ILS near the runway or at APP.
+  Localizers' channels are made up (`RADIO.ils`): the tables have none.
 - Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20`, `?hour=`, `?rel=`.
 - Terrain is not known to the flight: beside mountains it comes down the usual profile.
 

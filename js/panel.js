@@ -242,7 +242,7 @@ const PANEL = (() => {
   function show(S, D) {
     I.speed.set({ ias: S.ias, mach: S.mach, vmo: S.vmo, selSpd: D.spd });
     I.attitude.set(S);
-    I.altimeter.set({ alt: S.alt + (D.qnh - S.qnh) * 27.3, qnh: D.qnh });
+    I.altimeter.set({ alt: S.alt + (D.qnh - S.qnh) * 27.3, qnh: D.qnh, metric: CFG.metric });
     I.turn.set(S);
     I.compass.set({ hdg: S.hdg, selHdg: D.hdg, crs: D.crs, dev: S.dev, to: S.to });
     I.climb.set(S);

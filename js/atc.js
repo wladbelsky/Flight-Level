@@ -162,8 +162,8 @@ const ATC = (() => {
       EIGHTY: e => put(e.ms, 'crew', '80 KNOTS'),
       ROTATE: e => put(e.ms, 'crew', 'V1, ROTATE'),
       CLIMB(e, f) {
-        // (again in a climb after a diversion)
-        if (f.st.route.mid) return;
+        // (again in a climb: after a diversion, or a hand's descent)
+        if (!once('air', f.st.trip)) return;
         const a = NAV.find(f.st.route.from),
           t = f.st;
         put(e.ms, 'crew', 'POSITIVE RATE, GEAR UP', 3);
@@ -176,6 +176,18 @@ const ATC = (() => {
           `CLIMB ${height(Math.min(t.route.level * 100, 24000))}, DIRECT ${fixOf(t.route.pts)}`,
           38
         );
+      },
+      BACK(e, f) {
+        const w = {
+          TERRAIN: 'TERRAIN! PULL UP',
+          FUEL: 'FUEL: BACK TO THE ROUTE',
+          TIME: 'BACK TO THE ROUTE',
+          APPROACH: 'BACK FOR THE APPROACH',
+        }[e.why];
+        if (w) put(e.ms, 'crew', w);
+        st.ask = null;
+        if (e.name) talk(e.ms, '', '', `RESUME OWN NAVIGATION, DIRECT ${e.name}`, `DIRECT ${e.name}`, 2);
+        if (!f.st.ap) st.said = {};
       },
       CRUISE: (e, f) => put(e.ms, 'crew', `LEVEL AT ${height(f.st.route.level * 100)}`),
       DESCENT(e, f) {
@@ -244,12 +256,38 @@ const ATC = (() => {
     function hear(e, f) {
       if (SAY[e.k]) SAY[e.k](e, f);
     }
+    /* a heading or a height chosen by hand is asked for, once the knob has come to rest */
+    function asked(f, ms) {
+      const ap = f.st.ap,
+        hdg = ap ? ap.hdg : null,
+        alt = ap && ap.vert && ap.vert !== 'alt' ? ap.alt : null,
+        key = hdg + '/' + alt;
+      if (!st.ask || st.ask.key !== key) {
+        st.ask = { key, ms };
+        return;
+      }
+      if (ms - st.ask.ms < 5000) return;
+      const was = st.said || (st.said = {}),
+        me = call.split(' ').pop();
+      if (hdg !== null && hdg !== was.hdg) {
+        was.hdg = hdg;
+        put(ms, 'us', `${me}, REQUEST HEADING ${three(hdg)}`);
+        put(ms, 'atc', `${call}, HEADING ${three(hdg)} APPROVED`);
+      }
+      if (alt !== null && alt !== was.alt) {
+        was.alt = alt;
+        put(ms, 'us', `${me}, REQUEST ${height(alt)}`);
+        put(ms, 'atc', `${call}, ${alt > f.S.alt ? 'CLIMB' : 'DESCEND'} ${height(alt)}`);
+      }
+      if (hdg === null) was.hdg = null;
+    }
     /* what nobody asks for but time and place: from one control to the next, to the approach, to the tower */
     function watch(f) {
       const t = f.st,
         ms = t.ms;
       if (!t.to || !(f.S.ra > 0)) return;
       const b = NAV.find(t.to);
+      asked(f, ms);
       if (
         ['CLIMB', 'CRUISE', 'DESCENT'].includes(t.phase) &&
         f.S.alt - t.ground > 14500 &&
@@ -283,7 +321,8 @@ const ATC = (() => {
               put(ms, 'atc', `${call}, ROGER, REPORT ${t.route.pts[t.leg].name}`);
             }
           } else {
-            const up = t.phase === 'CLIMB' && f.S.alt < t.route.level * 100 - 1500;
+            const hand = t.ap && t.ap.vert,
+              up = !hand && t.phase === 'CLIMB' && f.S.alt < t.route.level * 100 - 1500;
             over(
               ms,
               near,
@@ -310,7 +349,7 @@ const ATC = (() => {
       }
       if (t.phase === 'APPROACH' && t.togo < 5) {
         if (f.S.ra < 1000 && once('1000', t.trip)) put(ms, 'crew', 'ONE THOUSAND, STABLE');
-        if (f.S.ra < 210 && once('min', t.trip)) put(ms, 'crew', 'MINIMUMS. LANDING');
+        if (f.S.ra < (t.dh ?? 200) + 10 && once('min', t.trip)) put(ms, 'crew', 'MINIMUMS. LANDING');
       }
     }
     /* what has been said by now */

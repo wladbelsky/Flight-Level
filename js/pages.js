@@ -122,7 +122,7 @@ const PAGES = (() => {
           rows: E.slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF).map(e => {
             const nose = Math.round(w.kt * Math.cos((w.dir - e.brg) * DEG));
             return {
-              label: `${String(Math.round(NAV.magnetic(e.brg, e.lat, e.lon)) || 360).padStart(3, '0')}°`,
+              label: `${String(Math.round(NAV.magnetic(e.brg, e.lat, e.lon)) || 360).padStart(3, '0')}°  ${RADIO.ils(e).toFixed(2)}`,
               m: nose >= 0 ? `HEADWIND ${nose}` : `TAILWIND ${-nose}`,
               l: 'ILS ' + e.id + (e.id === r.arr ? '  <SEL>' : ''),
               c: e.id === r.arr ? 'm' : 'g',
@@ -197,28 +197,53 @@ const PAGES = (() => {
     SETUP: {
       show: () => ({
         title: 'SETUP',
-        n: 1,
-        rows: [
-          {
-            label: 'FLIGHT SPEED',
-            m: 'ABOVE FL100',
-            l: '<' + (CFG.timeScale === 1 ? 'REAL TIME' : CFG.timeScale + ' TIMES'),
-          },
-          { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
-          { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
-          { label: 'FLIES WHILE CLOSED', m: 'UP TO', l: '<' + (CFG.maxAway ? CFG.maxAway + ' H' : 'NO') },
-          { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
-        ],
+        n: 2,
+        rows: DESK.leaf
+          ? [
+              { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
+              {
+                label: 'ALTIMETER SET BY',
+                m: 'QNH HERE',
+                l: '<' + DESK.baroBy.toUpperCase(),
+                r: String(Math.round(FLY.st.qnh)),
+              },
+              { label: 'RECEIVER TUNED BY', m: 'NAV 1', l: '<' + DESK.navBy.toUpperCase(), r: DESK.nav.toFixed(2) },
+              {
+                label: 'MY NUMBERS STEER FOR',
+                l: '<' + (CFG.handBack ? CFG.handBack / 60 + ' MIN' : 'AS LONG AS SET'),
+              },
+              { label: 'MINIMUMS', m: 'KNOB ON RADIO ALT', l: DESK.dh + ' FT' },
+            ]
+          : [
+              { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
+              {
+                label: 'FLIGHT SPEED',
+                m: 'ABOVE FL100',
+                l: '<' + (CFG.timeScale === 1 ? 'REAL TIME' : CFG.timeScale + ' TIMES'),
+              },
+              { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
+              { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
+              { label: 'FLIES WHILE CLOSED', m: 'UP TO', l: '<' + (CFG.maxAway ? CFG.maxAway + ' H' : 'NO') },
+            ],
       }),
       key(side, i) {
-        if (i === 0) choose('timescale', next(['1', '5', '20', '60'], String(CFG.timeScale)));
-        else if (i === 1) choose('autonext', !DESK.autoNext);
-        else if (i === 2) choose('nextspan', next(Object.keys(SPAN), CFG.span));
-        else if (i === 3) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
-        else if (i === 4 && DESK.pad.trim()) {
+        const other = x => (x === 'crew' ? 'hand' : 'crew');
+        if (DESK.leaf) {
+          if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
+          else if (i === 1) DESK.baroBy = other(DESK.baroBy);
+          else if (i === 2) DESK.navBy = other(DESK.navBy);
+          else if (i === 3) choose('handback', next(['5', '10', '30', '0'], String(CFG.handBack / 60)));
+          return;
+        }
+        if (i === 0) {
+          // (what is typed becomes the callsign; nothing typed: how it is done)
+          if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');
           choose('callsign', DESK.pad.trim());
           DESK.pad = '';
-        }
+        } else if (i === 1) choose('timescale', next(['1', '5', '20', '60'], String(CFG.timeScale)));
+        else if (i === 2) choose('autonext', !DESK.autoNext);
+        else if (i === 3) choose('nextspan', next(Object.keys(SPAN), CFG.span));
+        else if (i === 4) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
       },
     },
   };

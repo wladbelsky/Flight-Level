@@ -6,23 +6,34 @@ const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
 
 /* `until`: the flight is flown on till this is so; `set`: what is set on the panel then */
-const T = 'from=UAAA&to=UACC&seed=3&';
+const T = 'from=EDDF&to=LEMD&seed=4&';
 const SHOTS = [
-  { name: 'atc-taxi', query: T + 'hour=16.4&rel=114', until: "FLY.st.phase === 'HOLD'" },
   {
-    name: 'atc-cruise-legs',
+    name: 'hand-heading',
+    query: T + 'hour=16.4&rel=114',
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.t > 400",
+    set: "for (let i = 0; i < 50; i++) DESK.turn('hdg', -1); DESK.press('hdghold'); for (let i = 0; i < 60; i++) DESK.turn('alt', -1); DESK.press('flch'); for (let i = 0; i < 24; i++) { FLY.step(1); LOG.take(); }",
+    nd: 5,
+  },
+  {
+    name: 'hand-vor',
     query: T + 'hour=18.6&rel=103',
-    until: "FLY.st.phase === 'CRUISE' && FLY.st.leg > 3",
-    set: "DESK.press('fnLEGS'); DESK.press('lskL4')",
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.t > 900",
+    set: "DESK.turn('ndmode', -1); DESK.press('navtest')",
+    nd: 4,
   },
   {
-    name: 'atc-divert',
-    query: T + 'hour=12&rel=100',
-    until: "FLY.st.phase === 'CRUISE' && FLY.st.leg > 4",
-    set: "for (const c of 'UATE') DESK.press('k' + c); DESK.press('EXEC'); for (let i = 0; i < 90; i++) { FLY.step(1); LOG.take(); }",
-    nd: 6,
+    name: 'hand-ils-night',
+    query: T + 'hour=1',
+    until: "FLY.st.phase === 'APPROACH' && FLY.st.togo < 5",
+    set: "DESK.turn('ndmode', -1); DESK.turn('ndmode', -1)",
   },
-  { name: 'atc-landing-night', query: T + 'hour=1', until: "FLY.st.phase === 'APPROACH' && FLY.st.togo < 1.2" },
+  {
+    name: 'hand-setup-metres',
+    query: T + 'hour=12&rel=100',
+    until: "FLY.st.phase === 'CRUISE'",
+    set: "PROP.units('m'); PROP.callsign('POLARIS 72'); DESK.press('fnSETUP')",
+  },
 ];
 for (const s of SHOTS)
   test(s.name, async ({ wp, page }) => {

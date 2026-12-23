@@ -145,6 +145,46 @@
     "text": "Callsign",
     "type": "textinput",
     "value": "TANGENT 417"
+   },
+   "units": {
+    "order": 33,
+    "text": "Heights in",
+    "type": "combo",
+    "value": "ft",
+    "options": [
+     {
+      "label": "Feet",
+      "value": "ft"
+     },
+     {
+      "label": "Metres",
+      "value": "m"
+     }
+    ]
+   },
+   "handback": {
+    "order": 10,
+    "text": "My autopilot numbers steer for",
+    "type": "combo",
+    "value": "10",
+    "options": [
+     {
+      "label": "5 minutes",
+      "value": "5"
+     },
+     {
+      "label": "10 minutes",
+      "value": "10"
+     },
+     {
+      "label": "30 minutes",
+      "value": "30"
+     },
+     {
+      "label": "As long as set",
+      "value": "0"
+     }
+    ]
    }
   }
  }

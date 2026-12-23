@@ -92,7 +92,7 @@ test('the log is paged backwards, the newest first', async ({ wp }) => {
 test('a setting changed on the panel stands over Wallpaper Engine’s, till that is changed', async ({ wp, page: p }) => {
   await wp.boot({ we: true });
   await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
-  await press(wp, 'fnSETUP', 'lskL1', 'lskL2');
+  await press(wp, 'fnSETUP', 'lskL2', 'lskL3');
   expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
   await p.reload();
   await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
@@ -201,4 +201,47 @@ test('a clock that ran ahead is set right on the stand, and the controllers stil
   expect(['CLIMB', 'CRUISE']).toContain(r.phase);
   expect(r.said).toBeGreaterThan(20);
   expect(r.kept).toBe(true);
+});
+
+test('the callsign: typed on SETUP, given by the property, heard on the radio, kept', async ({ wp, page: p }) => {
+  await wp.boot({ we: true, query: 'from=UAAA' });
+  await wp.eval(() => __t.props({ callsign: 'TANGENT 417' }));
+  await press(wp, 'fnSETUP', 'lskL1');
+  expect((await page(wp)).note).toBe('TYPE IT FIRST');
+  await press(wp, ...'POLARIS'.split('').map(c => 'k' + c), 'kSP', 'k7', 'k2', 'lskL1');
+  expect((await page(wp)).rows[0]).toBe('<POLARIS 72');
+  await wp.eval(() => {
+    FLY.go('UACC');
+    for (let i = 0; i < 60; i++) {
+      FLY.step(1);
+      LOG.take();
+    }
+  });
+  const said = await wp.eval(() => LOG.lines.filter(l => l.who === 'atc').map(l => l.text));
+  expect(said.length).toBeGreaterThan(0);
+  expect(said.every(t => t.startsWith('POLARIS 72, '))).toBe(true);
+  await p.reload();
+  await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+  await wp.eval(() => __t.props({ callsign: 'TANGENT 417' }));
+  expect(await wp.eval(() => CFG.call)).toBe('POLARIS 72');
+  // changed in Wallpaper Engine it is that one; strange letters are left out, nothing at all is the usual one
+  await wp.eval(() => __t.props({ callsign: '  sky*bird   9  ' }));
+  expect(await wp.eval(() => [CFG.call, ATIS.call])).toEqual(['SKYBIRD 9', 'SKYBIRD 9']);
+  await wp.eval(() => __t.props({ callsign: '' }));
+  expect(await wp.eval(() => CFG.call)).toBe('TANGENT 417');
+});
+
+test('the gear lever answers a hand in the air, and the crew sets it right', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  await press(wp, 'gear');
+  expect((await page(wp)).note).toBe('WEIGHT ON WHEELS');
+  await wp.eval(() => {
+    for (let i = 0; i < 9000 && !(FLY.st.phase === 'CLIMB' && FLY.S.alt > 7000); i++) FLY.step(1);
+    DESK.note = '';
+  });
+  await press(wp, 'gear');
+  await wp.sim(14);
+  expect(await wp.eval(() => [FLY.st.gear, DESK.note])).toEqual([1, '']);
+  await wp.sim(50);
+  expect(await wp.eval(() => FLY.st.gear)).toBeLessThan(0.5);
 });

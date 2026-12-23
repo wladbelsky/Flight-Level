@@ -87,7 +87,7 @@ const MCP = {
     this.set.spd(D.spd);
     this.set.hdg(String(D.hdg).padStart(3, '0'));
     this.set.vs(D.vsOn ? (D.vs < 0 ? '-' : '') + String(Math.abs(D.vs)).padStart(4, '0') : '');
-    this.set.alt(D.alt);
+    this.set.alt(CFG.metric ? Math.round((D.alt * 0.3048) / 10) * 10 : D.alt);
     this.set.crs(String(D.crs).padStart(3, '0'));
   },
 };

@@ -45,6 +45,13 @@ const PROP = {
     ).slice(0, 16);
     if (ATIS) ATIS.call = CFG.call;
   },
+  units: v => {
+    CFG.metric = v === 'm';
+    if (ready) DESK.ndDirty = true;
+  },
+  handback: v => {
+    CFG.handBack = clamp(+v || 0, 0, 120) * 60;
+  },
   parallax: v => {
     CFG.parallax = !!v;
   },
@@ -351,6 +358,7 @@ function startFlight() {
   }
   const from = NAV.find(URLQ.get('from') || 'UAAA');
   FLY = FLIGHT.create({
+    ground: CHART.smooth,
     at: from ? from.icao : 'UAAA',
     ms: Date.now(),
     seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
@@ -363,6 +371,37 @@ function startFlight() {
       LOG.take();
     }
   LOG.take();
+}
+/* what the receiver hears, what the crew would tune it to, and which of all this the compass shows: the runway's beam near
+   it, the tuned VOR with the map at VOR, else the route */
+const TUNE = { at: -99 };
+function receive(S, st) {
+  st.dh = DESK.dh;
+  st.limit = CFG.handBack;
+  if (T - TUNE.at > 20 || T < TUNE.at || TUNE.phase !== S.phase) {
+    TUNE.at = T;
+    TUNE.phase = S.phase;
+    const e = st.to && st.togo < 45 && S.ra > 0 && NAV.find(st.to).ends.find(e => e.id === st.route.arr),
+      b = e ? null : RADIO.best(st.lat, st.lon, st.track ?? st.hdg, Math.max(3000, S.alt));
+    TUNE.want = e ? RADIO.ils(e) : b ? b.freq : 0;
+  }
+  S.navWant = TUNE.want;
+  const n = (S.nav = RADIO.read(DESK.nav, DESK.crs, st.lat, st.lon, Math.max(1500, S.alt)));
+  S.crsWant = S.crs;
+  S.src = 'LNAV';
+  const mode = ND.MODES[DESK.ndMode];
+  if (mode === 'VOR' && n && n.kind === 'VOR') {
+    S.src = 'VOR';
+    // (the crew flies to it, whatever course that is)
+    S.crsWant = 'crs' in DESK.mine ? DESK.crs : n.to;
+    S.dev = n.dev;
+    S.to = n.way;
+  } else if (n && n.kind === 'ILS' && (mode === 'APP' || S.near)) {
+    S.src = 'ILS';
+    S.crsWant = NAV.magnetic(n.end.brg, st.lat, st.lon);
+    S.dev = n.dev;
+    S.to = 1;
+  }
 }
 /* after a flight faster than time the cockpit's clock is ahead: on the stand, in real time again, it is set right */
 function setClock() {
@@ -386,6 +425,7 @@ function follow(dt) {
     S.roll += 0.12 * k * Math.sin(T * (6 + S.gs * 0.1) + 1);
   }
   S.n1 = [S.n1[0], S.n1[1] * 1.003];
+  receive(S, st);
   DESK.crew(S, dt);
   const flying = S.ra > 0,
     off = Math.abs(S.alt - S.level);

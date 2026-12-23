@@ -26,7 +26,7 @@ const SAVE = {
     if (!k || k.v !== 1 || !k.st || !NAV.find(k.st.at) || !Number.isFinite(k.st.lat) || !Number.isFinite(k.st.fuel))
       return null;
     try {
-      const f = FLIGHT.create({ st: k.st }),
+      const f = FLIGHT.create({ st: k.st, ground: CHART.smooth }),
         a = ATC.create({ st: k.atc, call: CFG.call });
       // (one step shows whether it can fly on)
       f.step(0.1);

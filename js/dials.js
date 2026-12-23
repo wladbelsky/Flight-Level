@@ -207,7 +207,7 @@ const DIALS = (() => {
           const [a, b] = pol(2.92, i * 36);
           text(g, String(i), a, b, 0.62);
         }
-        text(g, 'ALT', 0, -2.12, 0.24);
+        text(g, 'ALT', -0.55, -2.12, 0.24);
         g.strokeStyle = INK;
         g.lineWidth = 0.045;
         const box = o => g.strokeRect(o.x - o.w / 2 - 0.05, -o.y - o.h / 2 - 0.05, o.w + 0.1, o.h + 0.1);
@@ -241,6 +241,10 @@ const DIALS = (() => {
       baro = KIT.mesh(KIT.face(cv, { base: '#0d0d0d' }), new THREE.PlaneGeometry(4.1 * k, 0.77 * k), false);
     baro.position.set(0, -1.5 * k, Z - 0.12);
     root.add(baro);
+    // feet or metres
+    const unit = WINDOW.counter(1.0 * k, 0.44 * k, { size: 0.75 });
+    unit.position.set(0.62 * k, 2.12 * k, Z + 0.02);
+    root.add(unit);
     let set = '';
     const hand = needle(3.72 * k, 0.24 * k, 1.05 * k);
     hand.position.z = Z + 0.42;
@@ -253,7 +257,9 @@ const DIALS = (() => {
     KIT.LETTER.print('BARO', x - size * 0.385 + 1.75, y - size * 0.46, LIFT, 0.3);
     return {
       root,
-      set({ alt, qnh }) {
+      set({ alt, qnh, metric = false }) {
+        unit.userData.set(metric ? 'M' : 'FT');
+        if (metric) alt *= 0.3048;
         const a = Math.max(0, alt),
           roll = (unit, last) => Math.floor(a / unit) + clamp((wrap(a, unit) - (unit - last)) / last, 0, 1);
         hand.rotation.z = -(alt / 1000) * TAU;

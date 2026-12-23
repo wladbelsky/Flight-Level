@@ -294,6 +294,89 @@ const ND = {
     g.imageSmoothingEnabled = true;
   },
 
+  /* VOR and APP: the course chosen, how far off it one is, the station's bearing; on an ILS the glide path beside it */
+  beam(S, D, cx, cy, R, mag, mode) {
+    const g = this.g,
+      C = this.COL,
+      s = S.nav,
+      ils = s && s.kind === 'ILS';
+    g.save();
+    g.translate(cx, cy);
+    g.rotate((D.crs - mag) * DEG);
+    if (s && s.kind !== 'DME') {
+      g.strokeStyle = C.route;
+      g.lineWidth = 6;
+      const o = clamp(S.src === 'LNAV' ? 0 : S.dev, -2.5, 2.5) * 46;
+      g.beginPath();
+      g.moveTo(o, -R * 0.45);
+      g.lineTo(o, R * 0.2);
+      g.stroke();
+    }
+    g.strokeStyle = C.ink;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(0, -R * 0.5);
+    g.lineTo(0, -R * 0.86);
+    g.lineTo(-16, -R * 0.78);
+    g.moveTo(0, -R * 0.86);
+    g.lineTo(16, -R * 0.78);
+    g.stroke();
+    for (const i of [-2, -1, 1, 2]) {
+      g.beginPath();
+      g.arc(i * 46, -R * 0.12, 7, 0, TAU);
+      g.stroke();
+    }
+    g.restore();
+    if (s && !ils) {
+      // the way to the station, a thin green pointer on the rose
+      g.save();
+      g.translate(cx, cy);
+      g.rotate((s.to - mag) * DEG);
+      g.strokeStyle = C.green;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(0, -R + 4);
+      g.lineTo(-13, -R + 34);
+      g.moveTo(0, -R + 4);
+      g.lineTo(13, -R + 34);
+      g.moveTo(0, -R + 4);
+      g.lineTo(0, -R + 70);
+      g.stroke();
+      g.restore();
+    }
+    if (ils) {
+      const x = this.W - 90,
+        y = this.H * 0.52;
+      g.strokeStyle = C.ink;
+      for (const i of [-2, -1, 1, 2]) {
+        g.beginPath();
+        g.arc(x, y + i * 62, 7, 0, TAU);
+        g.stroke();
+      }
+      g.beginPath();
+      g.moveTo(x - 16, y);
+      g.lineTo(x + 16, y);
+      g.stroke();
+      g.fillStyle = C.route;
+      const o = clamp(-S.gsDev, -2.4, 2.4) * 62;
+      g.beginPath();
+      g.moveTo(x - 18, y + o);
+      g.lineTo(x, y + o - 13);
+      g.lineTo(x + 18, y + o);
+      g.lineTo(x, y + o + 13);
+      g.fill();
+    }
+    // what is heard
+    const L = [
+      [`${mode === 'APP' ? 'ILS' : 'VOR'} ${D.nav.toFixed(2)}`, C.ink],
+      [s ? s.id + '  ' + s.name.toUpperCase().slice(0, 14) : 'NO SIGNAL', s ? C.green : C.amber],
+      ...(s ? [[`DME ${s.nm.toFixed(1)}`, C.ink]] : []),
+      [`CRS ${String(D.crs).padStart(3, '0')}`, C.ink],
+      ...(s && s.kind === 'VOR' ? [[s.way > 0 ? 'TO' : 'FROM', C.ink]] : []),
+    ];
+    L.forEach(([t, c], i) => this.text(t, 26, 210 + i * 38, 30, c));
+  },
+
   /* ---------- an airfield: its runways to scale, near by its taxiways, stands and the way it is taxied ---------- */
   field(apt, at, px, close) {
     const g = this.g,
@@ -560,6 +643,14 @@ const ND = {
         }
         for (const [kind, name, la, lo] of seen.list) this.sign(kind, ...at(la, lo), name);
       }
+      if (S.nav && S.nav.b && !close) {
+        const [x, y] = at(S.nav.b.lat, S.nav.b.lon);
+        g.strokeStyle = C.green;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, y, 20, 0, TAU);
+        g.stroke();
+      }
       // where the climb ends and the descent begins
       for (const [name, nm] of P.length ? FLY.marks() : []) {
         const p = this.on(P, nm);
@@ -593,35 +684,7 @@ const ND = {
           y += Math.cos(a) * v * 3;
         }
       }
-    } else {
-      // the course and how far off it is
-      const a = (D.crs - mag) * DEG;
-      g.save();
-      g.translate(cx, cy);
-      g.rotate(a);
-      g.strokeStyle = C.route;
-      g.lineWidth = 6;
-      const o = clamp(S.dev, -2.5, 2.5) * 46;
-      g.beginPath();
-      g.moveTo(o, -R * 0.45);
-      g.lineTo(o, R * 0.2);
-      g.stroke();
-      g.strokeStyle = C.ink;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(0, -R * 0.5);
-      g.lineTo(0, -R * 0.86);
-      g.lineTo(-16, -R * 0.78);
-      g.moveTo(0, -R * 0.86);
-      g.lineTo(16, -R * 0.78);
-      g.stroke();
-      for (const i of [-2, -1, 1, 2]) {
-        g.beginPath();
-        g.arc(i * 46, -R * 0.12, 7, 0, TAU);
-        g.stroke();
-      }
-      g.restore();
-    }
+    } else this.beam(S, D, cx, cy, R, mag, mode);
     // the chosen heading
     if (!plan) {
       const a = (D.hdg - S.hdg) * DEG;
@@ -707,7 +770,8 @@ const ND = {
     );
     this.text(S.nextNm.toFixed(1) + ' NM', W - 26, 134, 30, C.ink, 'right');
     this.text(close ? 'GND' : mode, 26, H - 24, 28, C.green);
-    if (!close) this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
+    if (!close && (mode === 'MAP' || plan))
+      this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
     this.tex.needsUpdate = true;
   },
 };

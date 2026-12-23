@@ -56,6 +56,8 @@ const CFG = {
   span: 'medium', // how long the flights are that are chosen by themselves (js/pages.js: SPAN)
   maxAway: 8, // hours: how much of the time nobody looked is flown at most
   call: 'TANGENT 417', // our callsign
+  metric: false, // heights in metres on the altimeter and in the altitude window
+  handBack: 600, // s: how long one's own numbers steer untouched (0: till they are given back)
   timeScale: 1, // how many times faster than time it flies, high up
   samples: 4,
   dpr: 2,

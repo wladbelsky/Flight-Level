@@ -19,7 +19,10 @@ const DESK = {
   ndRange: 0,
   ndSet: null, // the phase of flight in which one chose the range oneself
   layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: false, TERR: true },
-  on: { autothr: 1, vnav: 1, lnav: 1, cmd: 1 },
+  on: {}, // the lamps of the autopilot's strip
+  navBy: 'crew', // who tunes the receiver: crew | hand
+  baroBy: 'crew', // … and sets the altimeter
+  gearBy: 0, // s for which the lever stays where a hand has put it
   autoNext: true,
   pad: '',
   note: '',
@@ -30,20 +33,23 @@ const DESK = {
   wrote: -9,
   ndDirty: true,
   LIGHT: [0.35, 0.55, 0.75, 0.88, 1, 1.15, 1.35],
-  /* which modes put one another out */
-  GROUPS: [
-    ['lnav', 'hdghold', 'loc', 'app'],
-    ['vnav', 'flch', 'vshold', 'althold', 'app'],
-  ],
-
-  /* Till one's own numbers steer (stage 7) the crew sets them: what one has turned stands for `MINE` s, then the crew
-     sets it back */
+  /* What stands in the windows: one's own number while it steers (FLY.st.ap) or has just been turned (`mine`, `MINE` s),
+     else what the crew flies by */
   mine: {},
-  MINE: 60,
+  MINE: 45,
   crew(S, dt) {
     for (const k in this.mine) if ((this.mine[k] -= dt) <= 0) delete this.mine[k];
+    const ap = S.ap || {},
+      own = {
+        hdg: ap.hdg ?? null,
+        spd: ap.spd ?? null,
+        alt: ap.vert ? ap.alt : null,
+        vs: ap.vert === 'vs' ? ap.vs : null,
+      };
     const set = (k, v) => {
-      if (k in this.mine || this[k] === v) return;
+      if (k in this.mine) return;
+      if (own[k] != null) v = own[k];
+      if (this[k] === v) return;
       this[k] = v;
       this.ndDirty = true;
     };
@@ -51,8 +57,10 @@ const DESK = {
     set('spd', Math.round(S.want || 0) || 110);
     set('alt', S.level || 0);
     set('hdg', Math.round(S.hdg) || 360);
-    if (S.crs !== undefined) set('crs', Math.round(S.crs) || 360);
-    set('qnh', S.qnh);
+    set('vs', Math.round(S.vs / 100) * 100);
+    if (S.crsWant !== undefined) set('crs', Math.round(S.crsWant) || 360);
+    if (this.baroBy === 'crew') set('qnh', S.qnh);
+    if (this.navBy === 'crew' && S.navWant) set('nav', S.navWant);
     // the map's range, till one chooses it: wide high up, close near the ground; one's own stands till the phase changes
     const band = S.ra <= 0 ? 'GND' : S.phase === 'CRUISE' ? 'CRUISE' : S.near ? 'NEAR' : S.ra < 9000 ? 'LOW' : 'HIGH';
     if (this.ndSet !== band) {
@@ -65,20 +73,24 @@ const DESK = {
     }
     this.band = band;
     // what the autopilot is doing
-    const app = S.phase === 'APPROACH' && S.near,
+    const app = S.phase === 'FLARE' || (S.phase === 'APPROACH' && S.near),
+      up = air && S.ra > 400,
       on = {
         autothr: air,
-        cmd: air && S.ra > 400,
-        lnav: air && !app,
-        vnav: air && S.ra > 400 && !app,
-        app: app || S.phase === 'FLARE',
-      },
-      key = JSON.stringify(on);
+        cmd: up || S.phase === 'FLARE',
+        lnav: air && !app && own.hdg === null,
+        hdghold: own.hdg !== null,
+        vnav: up && !app && !ap.vert,
+        flch: ap.vert === 'flch',
+        vshold: ap.vert === 'vs',
+        althold: ap.vert === 'alt',
+        app,
+      };
+    this.vsOn = on.vshold || 'vs' in this.mine;
+    const key = JSON.stringify(on);
     if (key !== this.was) {
       this.was = key;
-      for (const k of ['autothr', 'vnav', 'flch', 'lnav', 'hdghold', 'vshold', 'althold', 'loc', 'app', 'cmd'])
-        this.on[k] = on[k] ? 1 : 0;
-      this.vsOn = false;
+      for (const k in on) this.on[k] = on[k] ? 1 : 0;
       this.lamps();
     }
   },
@@ -110,6 +122,16 @@ const DESK = {
     } else return;
     if (['spd', 'hdg', 'crs', 'alt', 'vs'].includes(id)) this.mine[id] = this.MINE;
     if (id === 'baro') this.mine.qnh = this.MINE;
+    if (id === 'nav') this.navBy = 'hand';
+    // a number that steers already steers on as it is turned
+    const ap = FLY.st.ap;
+    if (ap) {
+      if (id === 'hdg' && ap.hdg !== null) FLY.hand('hdg', this.hdg);
+      if (id === 'spd' && ap.spd !== null) FLY.hand('spd', this.spd);
+      if (id === 'vs' && ap.vert === 'vs') FLY.hand('vs', { vs: this.vs, alt: this.alt });
+      if (id === 'alt' && (ap.vert === 'flch' || ap.vert === 'vs'))
+        FLY.hand(ap.vert === 'vs' ? 'vs' : 'alt', ap.vert === 'vs' ? { vs: ap.vs, alt: this.alt } : this.alt);
+    }
     if (id === 'light') LIGHT.glow();
     this.ndDirty = true;
     KNOBS.nudge(id, d);
@@ -119,8 +141,7 @@ const DESK = {
     if (!this.chr) this.chrono = 0;
   },
   press(id) {
-    // (the lever is the crew's: stage 7)
-    if (id === 'gear') return;
+    if (id === 'gear') return this.lever();
     const nd = /^nd(.+)$/.exec(id),
       key = /^k(.+)$/.exec(id),
       fn = /^fn(.+)$/.exec(id),
@@ -144,17 +165,48 @@ const DESK = {
       const P = PAGES.ALL[this.page];
       if (P.key && +lsk[2] <= PAGES.LEAF) P.key(lsk[1], +lsk[2] - 1);
     } else if (id === 'EXEC') this.exec();
-    else if (['cmd', 'autothr'].includes(id)) this.on[id] = this.on[id] ? 0 : 1;
-    else {
-      const G = this.GROUPS.filter(g => g.includes(id));
-      if (!G.length) return;
-      const v = this.on[id] ? 0 : 1;
-      if (v) for (const g of G) for (const m of g) this.on[m] = 0;
-      this.on[id] = v;
-      this.vsOn = !!this.on.vshold;
-    }
+    else if (id === 'navtest') this.ident();
+    else this.mode(id);
     this.lamps();
     this.cduDirty = this.ndDirty = true;
+  },
+  /* a button of the autopilot's strip: what it holds is flown by hand, pressed again (or LNAV, VNAV, LOC, APP) it is
+     the plan's again */
+  mode(id) {
+    const ap = FLY.st.ap || {};
+    let why = '';
+    if (id === 'hdghold') why = ap.hdg != null ? FLY.give('lat') : FLY.hand('hdg', this.hdg);
+    else if (id === 'flch') why = ap.vert === 'flch' ? FLY.give('vert') : FLY.hand('alt', this.alt);
+    else if (id === 'vshold')
+      why = ap.vert === 'vs' ? FLY.give('vert') : FLY.hand('vs', { vs: this.vs, alt: this.alt });
+    else if (id === 'althold') why = ap.vert === 'alt' ? FLY.give('vert') : FLY.hand('hold');
+    else if (id === 'autothr') why = ap.spd != null ? FLY.give('spd') : FLY.hand('spd', this.spd);
+    else if (id === 'lnav') FLY.give('lat');
+    else if (id === 'vnav') FLY.give('vert');
+    else if (id === 'loc' || id === 'app' || id === 'cmd') FLY.give('all');
+    if (why) this.note = why;
+    // (the windows are the crew's again at once)
+    if (!FLY.st.ap) for (const k of ['hdg', 'spd', 'alt', 'vs']) delete this.mine[k];
+  },
+  /* the gear lever: moved by hand in the air, at a speed the legs bear; the crew sets it right after a while */
+  lever() {
+    const S = FLY.S,
+      st = FLY.st;
+    if (!(S.ra > 50)) this.note = 'WEIGHT ON WHEELS';
+    else if (!st.gearSet && S.ias > 270) this.note = 'TOO FAST FOR THE GEAR';
+    else {
+      st.gearSet = st.gearSet ? 0 : 1;
+      this.gearBy = this.MINE;
+      return;
+    }
+    this.cduDirty = true;
+  },
+  /* IDENT: what the receiver hears */
+  ident() {
+    const n = FLY.S.nav;
+    this.note = n
+      ? `${n.id} ${n.kind} ${n.nm.toFixed(n.nm < 100 ? 1 : 0)} NM ${n.kind === 'ILS' ? '' : 'R-' + String(Math.round(n.radial) || 360).padStart(3, '0')}`.trim()
+      : this.nav.toFixed(2) + ' NOTHING HEARD';
   },
   /* what was chosen or typed, done: an airport to fly to, or a point of the route to go straight to */
   exec() {
@@ -187,14 +239,14 @@ const DESK = {
     else if (this.pad.length < this.PAD) this.pad += c === 'SP' ? ' ' : c;
   },
   lamps() {
-    for (const id of ['autothr', 'vnav', 'flch', 'lnav', 'hdghold', 'vshold', 'althold', 'loc', 'app', 'cmd'])
+    for (const id of ['autothr', 'vnav', 'flch', 'lnav', 'hdghold', 'vshold', 'althold', 'app', 'cmd'])
       LAMPS.set(id, this.on[id] ? 1 : 0);
     for (const l in this.layers) LAMPS.set('nd' + l, this.layers[l] ? 1 : 0);
     LAMPS.set('AUTONEXT', this.autoNext ? 1 : 0);
     LAMPS.set('EXEC', this.pad || this.pend ? 0.8 : 0);
   },
   /* what is kept of it (js/save.js) */
-  KEPT: ['dh', 'nav', 'lightAt', 'ndMode', 'layers', 'page'],
+  KEPT: ['dh', 'nav', 'navBy', 'qnh', 'baroBy', 'lightAt', 'ndMode', 'layers', 'page'],
   keep() {
     const o = {};
     for (const k of this.KEPT) o[k] = this[k];
@@ -210,5 +262,6 @@ const DESK = {
   },
   step(dt) {
     if (this.chr === 1) this.chrono += dt;
+    if (this.gearBy > 0 && (this.gearBy -= dt) <= 0 && FLY.st.phase !== 'APPROACH') FLY.st.gearSet = 0;
   },
 };

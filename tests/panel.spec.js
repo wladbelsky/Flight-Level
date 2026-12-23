@@ -176,21 +176,116 @@ test('knobs: a click on the right half goes on, on the left back; held, it runs'
   expect(await D('alt')).toBe(alt);
 });
 
-test('the autopilot’s modes put one another out', async ({ wp }) => {
-  await wp.boot();
-  await wp.eval(() => Object.assign(DESK.on, { autothr: 1, cmd: 1, lnav: 1, vnav: 1 }));
-  const on = id =>
+test('the autopilot’s strip steers: HDG, FL CH, V/S, ALT, SPD, and back by LNAV and VNAV', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UATE&seed=3&ahead=2400' });
+  const press = id =>
     wp.eval(id => {
       DESK.press(id);
-      return Object.keys(DESK.on)
-        .filter(k => DESK.on[k])
-        .sort()
-        .join(' ');
+      __t.sim(0.1);
+      return {
+        on: Object.keys(DESK.on)
+          .filter(k => DESK.on[k])
+          .sort()
+          .join(' '),
+        lamps: LAMPS.all
+          .filter(l => l.on && KEYS.byId[l.id] && !l.id.startsWith('nd'))
+          .map(l => l.id)
+          .sort()
+          .join(' '),
+        note: DESK.note,
+      };
     }, id);
-  expect(await on('hdghold')).toBe('autothr cmd hdghold vnav');
-  expect(await on('vshold')).toBe('autothr cmd hdghold vshold');
-  expect(await on('app')).toBe('app autothr cmd');
-  expect(await on('lnav')).toBe('autothr cmd lnav');
+  await wp.sim(0.2);
+  const all = await wp.eval(() =>
+    Object.keys(DESK.on)
+      .filter(k => DESK.on[k])
+      .sort()
+      .join(' ')
+  );
+  expect(all).toBe('autothr cmd lnav vnav');
+  await wp.eval(() => {
+    for (let i = 0; i < 40; i++) DESK.turn('hdg', -1);
+  });
+  const want = await wp.eval(() => DESK.hdg);
+  const h = await press('hdghold');
+  expect(h.on).toBe('autothr cmd hdghold vnav');
+  expect(h.lamps).toBe('autothr cmd hdghold vnav');
+  // (to another height than it has: else that is caught at once)
+  await wp.eval(() => {
+    for (let i = 0; i < 30; i++) DESK.turn('alt', -1);
+    for (let i = 0; i < 8; i++) DESK.turn('vs', -1);
+  });
+  expect((await press('vshold')).on).toBe('autothr cmd hdghold vshold');
+  expect((await press('althold')).on).toBe('althold autothr cmd hdghold');
+  // (high up it comes round by about a degree a second)
+  await wp.eval(() => FLY.step(70));
+  await wp.sim(0.2);
+  expect(await wp.eval(want => Math.abs(NAV.turn(FLY.S.hdg, want)) < 2, want)).toBe(true);
+  // the knob turned while it steers: it follows
+  await wp.eval(() => {
+    for (let i = 0; i < 20; i++) DESK.turn('hdg', 1);
+  });
+  expect(await wp.eval(() => FLY.st.ap.hdg)).toBe(((want + 20 - 1) % 360) + 1);
+  expect((await press('lnav')).on).toBe('althold autothr cmd lnav');
+  expect((await press('vnav')).on).toBe('autothr cmd lnav vnav');
+  expect(await wp.eval(() => FLY.st.ap)).toBe(null);
+});
+
+test('on the ground the strip says why it does not steer', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA' });
+  expect(
+    await wp.eval(() => {
+      DESK.press('hdghold');
+      return DESK.note;
+    })
+  ).toBe('ONLY IN FLIGHT');
+});
+
+test('the altimeter: set by hand it stays wrong, in metres it shows metres', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
+  const shown = () =>
+    wp.eval(() => {
+      __t.sim(0.1);
+      const d = PANEL.I.altimeter.root.children.filter(m => m.userData.at).map(m => (m.rotation.x / TAU) * 10),
+        whole = i => Math.floor((d[i] + 0.02) % 10);
+      return whole(0) * 10000 + whole(1) * 1000 + whole(2) * 100;
+    });
+  expect(await shown()).toBe(36000);
+  await wp.eval(() => {
+    DESK.baroBy = 'hand';
+    for (let i = 0; i < 20; i++) DESK.turn('baro', -1);
+  });
+  await wp.sim(60);
+  // twenty millibars low: some 550 feet low
+  expect(await shown()).toBe(35400);
+  await wp.eval(() => {
+    DESK.baroBy = 'crew';
+    PROP.units('m');
+  });
+  await wp.sim(46);
+  expect(await shown()).toBe(10900);
+});
+
+test('the compass shows the VOR with the map at VOR, the runway’s beam near it', async ({ wp }) => {
+  await wp.boot({ query: 'from=EDDF&to=LEMD&seed=4&ahead=2400' });
+  const at = () =>
+    wp.eval(() => {
+      __t.sim(0.2);
+      return { src: FLY.S.src, nav: FLY.S.nav && FLY.S.nav.kind, by: DESK.navBy };
+    });
+  expect(await at()).toEqual({ src: 'LNAV', nav: 'VOR', by: 'crew' });
+  await wp.eval(() => DESK.turn('ndmode', -1));
+  expect((await at()).src).toBe('VOR');
+  await wp.eval(() => {
+    DESK.turn('ndmode', 1);
+    for (let i = 0; i < 20000 && !(FLY.st.phase === 'APPROACH' && FLY.st.togo < 7); i++) FLY.step(1);
+  });
+  expect(await at()).toEqual({ src: 'ILS', nav: 'ILS', by: 'crew' });
+  expect(await wp.eval(() => Math.abs(FLY.S.dev))).toBeLessThan(0.2);
+  // tuned by hand it stays so
+  await wp.eval(() => DESK.turn('nav', 1));
+  await wp.sim(30);
+  expect((await at()).by).toBe('hand');
 });
 
 test('the still layer is drawn anew only when something in it has moved', async ({ wp }) => {
