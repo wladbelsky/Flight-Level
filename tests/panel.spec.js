@@ -160,8 +160,9 @@ test('knobs: a click on the right half goes on, on the left back; held, it runs'
   await wp.eval(() => (DESK.hdg = 360));
   await click('hdg', 1);
   expect(await D('hdg')).toBe(1);
+  await wp.eval(() => Object.assign(DESK, { ndRange: 4, ndSet: DESK.band }));
   await click('ndrange', 1);
-  expect(await wp.eval(() => ND.RANGES[DESK.ndRange])).toBe(160);
+  expect(await wp.eval(() => ND.NAMES[DESK.ndRange])).toBe('160');
   await click('ndmode', 1);
   await click('ndmode', 1);
   expect(await wp.eval(() => ND.MODES[DESK.ndMode])).toBe('PLAN');

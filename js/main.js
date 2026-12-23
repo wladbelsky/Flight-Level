@@ -264,7 +264,16 @@ const LOG = {
   add(ms, s, c = 'g') {
     const d = new Date(ms),
       t = String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
-    this.lines.push([`${t} ${s}`.slice(0, CDU.COLS), c]);
+    // (what is longer than the screen is wide goes on in the next line)
+    let line = t;
+    for (const w of s.split(' ')) {
+      if (line.length + 1 + w.length > CDU.COLS) {
+        this.lines.push([line, c]);
+        line = '    ';
+      }
+      line += ' ' + w;
+    }
+    this.lines.push([line, c]);
     if (this.lines.length > 200) this.lines.shift();
     DESK.cduDirty = true;
   },
@@ -525,7 +534,7 @@ async function init() {
   if (we) for (const k in we) if (PROP[k]) PROP[k](we[k].value);
   SETTINGS.preload();
   try {
-    await KIT.fonts();
+    await Promise.all([KIT.fonts(), CHART.load()]);
     startFlight();
     initRenderer();
     await renderer.init();

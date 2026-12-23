@@ -16,8 +16,9 @@ const DESK = {
   chr: 0, // 0 stopped at nought, 1 running, 2 stopped
   lightAt: 4, // the light knob's stop
   ndMode: 2,
-  ndRange: 3,
-  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: false, TERR: false },
+  ndRange: 0,
+  ndSet: null, // the phase of flight in which one chose the range oneself
+  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: false, TERR: true },
   on: { autothr: 1, vnav: 1, lnav: 1, cmd: 1 },
   autoNext: true,
   pad: '',
@@ -49,6 +50,17 @@ const DESK = {
     set('hdg', Math.round(S.hdg) || 360);
     if (S.crs !== undefined) set('crs', Math.round(S.crs) || 360);
     set('qnh', S.qnh);
+    // the map's range, till one chooses it: wide high up, close near the ground; one's own stands till the phase changes
+    const band = S.ra <= 0 ? 'GND' : S.phase === 'CRUISE' ? 'CRUISE' : S.near ? 'NEAR' : S.ra < 9000 ? 'LOW' : 'HIGH';
+    if (this.ndSet !== band) {
+      this.ndSet = null;
+      const i = { GND: 0, NEAR: 1, LOW: 2, HIGH: 4, CRUISE: 5 }[band];
+      if (i !== this.ndRange) {
+        KNOBS.to('ndrange', (this.ndRange = i));
+        this.ndDirty = true;
+      }
+    }
+    this.band = band;
     // what the autopilot is doing
     const app = S.phase === 'APPROACH' && S.near,
       on = {
@@ -89,8 +101,10 @@ const DESK = {
     else if (id === 'chr') this.chrPress();
     else if (id === 'light') KNOBS.to(id, (this.lightAt = ring(this.lightAt, 7)));
     else if (id === 'ndmode') KNOBS.to(id, (this.ndMode = ring(this.ndMode, ND.MODES.length)));
-    else if (id === 'ndrange') KNOBS.to(id, (this.ndRange = ring(this.ndRange, ND.RANGES.length)));
-    else return;
+    else if (id === 'ndrange') {
+      KNOBS.to(id, (this.ndRange = ring(this.ndRange, ND.RANGES.length)));
+      this.ndSet = this.band;
+    } else return;
     if (['spd', 'hdg', 'crs', 'alt', 'vs'].includes(id)) this.mine[id] = this.MINE;
     if (id === 'baro') this.mine.qnh = this.MINE;
     if (id === 'light') LIGHT.glow();

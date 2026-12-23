@@ -254,6 +254,7 @@ const PANEL = (() => {
     I.gear.set(S);
     if (I.nav) I.nav(D.nav.toFixed(2));
     MCP.show(D);
+    ND.work(3);
     // (the map is drawn a few times a second, or at once when something is chosen on it)
     if (D.ndDirty || T - ndAt > 0.2 || T < ndAt) {
       ndAt = T;

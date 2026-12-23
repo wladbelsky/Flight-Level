@@ -20,7 +20,7 @@ push only on the user's word.
 2. **The whole panel** — done (accepted 2026-12-23): every instrument and screen, presses, layouts for 16:9, 21:9, 4:3, the still layer kept as a picture.
 3. **Data and routes** — done (accepted 2026-12-23): `tools/build_nav.py`, search, the route builder, a sheet of routes.
 4. **Flight** — done (accepted 2026-12-23): physics, autopilot, push-back / engine start / taxi, every phase; the instruments, the map's route and the log follow it.
-5. The map: modes, ranges, layers, terrain, the airfield close up.
+5. **The map** — done (accepted 2026-12-23): modes, ranges, layers (ARPT STA WPT AWY TERR; WXR with stage 8), terrain, the airfield close up, T/C and T/D, the turn's trend.
 6. Terminal and ATC: ICAO entry, log, frequencies, a new destination under way, AUTO NEXT, saving, time away.
 7. Controls: autopilot knobs, pressure, VOR / ILS, units, minimums.
 8. Light and weather: the sun by course and time, wind, turbulence, storms on the map and the way round them.
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → sun → core → navdb → route → air → plane → taxi → flight → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → sun → core → navdb → route → chart → air → plane → taxi → flight → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -42,18 +42,20 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/core.js` | helpers, `CFG`, `STORE` (prefix `flightlevel.`), the quality preset (`CFG.low`) |
 | `js/sun.js` | **pure** `SUN.at(ms, lat, lon)` (Sleeper's) |
 | `js/data/nav.js` | **generated** by `tools/build_nav.py`: `DATA_APT`, `DATA_NAVAID`, `DATA_AWY` (2013, GPL), `DATA_VAR` |
-| `js/data/land.js` | **generated** by `tools/build_land.py`: `DATA_LAND`, `DATA_LAKES`: rings, hundredths of a degree, steps from point to point |
+| `js/data/land.js` | **generated** by `tools/build_land.py`: `DATA_LAND` { coast, lakes, border }: blobs of lines, thousandths of a degree |
+| `js/data/terrain.js` | **generated** by `tools/build_terrain.ps1` (Docker): `DATA_TERRAIN`: the highest ground of every 0.1 degree, hundreds of feet, a grey PNG. Sharp peaks come out low (Everest 23 600 ft): for the picture, not for judging a flight |
 | `js/navdb.js` | **pure** `NAV`: the globe (`dist` nm, `bearing`, `onward`, `offWay`, `turn`), `variation`, `magnetic`, `airports` (runways' `ends`), `find(code)`, `beacons`, `net` (points and segments), `nearPoints / nearAirports / nearBeacons(lat, lon, nm)` |
 | `js/route.js` | **pure** `ROUTE`: `build(from, to, { windFrom, windTo, depEnd, arrEnd, level, away })`, `runway`, `level`, `approach`, `across` (A*), `pickNext` |
 | `js/air.js` | **pure** `AIR`: the standard atmosphere, `mach` / `ias` / `tas`, `wind`, `qnh` (a made-up smooth field till stage 8) |
 | `js/plane.js` | **pure** `PLANE`: masses, lift, drag, thrust, N1, fuel flow, `speeds(kg)`, `fuelFor(nm, tail)` |
 | `js/taxi.js` | **pure** `TAXI`: `field(apt)` (invented taxiways, always the same for an airport), `departure`, `arrival`, `along`, `lines` (for the map) |
 | `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
+| `js/chart.js` | `CHART`: `lines(kind, lat, lon, nm, draw)`, `height` / `smooth(lat, lon)` feet; `load()` before the start |
 | `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, the layers `STILL` / `LIVE`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
 | `js/controls.js` | `DECK` (root, holes, `hits`, `find`, `still`), `KEYS`, `LAMPS`, `KNOBS` (free or with `stops`), `WINDOW` (frames, seven-segment numbers, counters, captions) |
 | `js/dials.js` | `DIALS`: `casing`, `needle`, `drum`, altimeter, attitude; `dials-fly.js`: airspeed, turn, compass, vertical speed, radio altimeter, clock; `dials-sys.js`: engines, flaps, gear. Each returns `set(values)` |
 | `js/mcp.js` | `MCP`: the autopilot's strip, wide and narrow |
-| `js/nd.js` | `ND`: the map's module and drawing (a made-up route till stage 5) |
+| `js/nd.js` | `ND`: the map's module and drawing: `draw(S, D)` 5 times a second; the ground under it (`paint`: terrain, coasts, airways) a picture north up, drawn in slices (`work(ms)`) when the aeroplane has moved 60 px on, at once when a range or layer changes; `field` an airport's runways and taxiways; `room` keeps names off one another |
 | `js/cdu.js` | `SCREEN.tube`, `CDU`: the terminal's screen and keyboard |
 | `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
@@ -63,7 +65,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=8`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=12`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view

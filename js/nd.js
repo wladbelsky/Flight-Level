@@ -1,14 +1,28 @@
 'use strict';
-/* The map screen: the module (tube, knobs, buttons) and its drawing. The rose, the range, the modes, the route flown and what
-   lies round it; coasts, airways, weather, terrain and the airfield close up come with stage 5. */
+/* The map screen: the module (tube, knobs, buttons) and its drawing. `draw(S, D)` a few times a second: the rose, the
+   route, what lies round it, near an airport its runways, close up its taxiways. The ground under it all (coasts, borders,
+   airways, terrain) is a picture of its own, north up, drawn anew only when the aeroplane has moved on (`under`). The
+   weather comes with stage 8. */
 
 const ND = {
   W: 1280,
   H: 800,
   MODES: ['APP', 'VOR', 'MAP', 'PLAN'],
-  RANGES: [10, 20, 40, 80, 160, 320, 640],
+  /* miles from the aeroplane to the rose; the first is the airfield close up */
+  RANGES: [0.8, 10, 20, 40, 80, 160, 320, 640],
+  NAMES: ['GND', '10', '20', '40', '80', '160', '320', '640'],
   LAYERS: ['ARPT', 'STA', 'WPT', 'AWY', 'WXR', 'TERR'],
-  COL: { ink: '#e8ecea', route: '#ff5ad0', cyan: '#5fe6ff', green: '#4dff7c', amber: '#ffb63d', dim: '#5b6a66' },
+  COL: {
+    ink: '#e8ecea',
+    route: '#ff5ad0',
+    cyan: '#5fe6ff',
+    green: '#4dff7c',
+    amber: '#ffb63d',
+    dim: '#5b6a66',
+    coast: '#4f8f86',
+    border: '#55604f',
+    way: '#46607a',
+  },
   cv: null,
   g: null,
   tex: null,
@@ -43,8 +57,8 @@ const ND = {
     KNOBS.add('ndrange', cx + 9.6, y - 0.25, z, 0.78, 1.05, {
       flutes: 18,
       skirt: 0.98,
-      stops: this.RANGES.map(String),
-      span: 210,
+      stops: this.NAMES,
+      span: 240,
       gap: 0.85,
       size: 0.21,
     });
@@ -77,15 +91,16 @@ const ND = {
 
   /* ---------- the drawing ---------- */
   /* what lies round the aeroplane, looked for anew when it has moved on or something is chosen: [kind, name, lat, lon] */
-  seen: { key: '', list: [], lat: 0, lon: 0 },
+  seen: { key: '', list: [], ways: [], lat: 0, lon: 0 },
   around(S, D, range) {
     const s = this.seen,
       { lat, lon } = FLY.st,
-      key = range + Object.values(D.layers).join();
-    if (key === s.key && NAV.dist(lat, lon, s.lat, s.lon) < range * 0.08) return s.list;
-    Object.assign(s, { key, lat, lon, list: [] });
+      key = range + Object.values(D.layers).join() + FLY.st.trip;
+    if (key === s.key && NAV.dist(lat, lon, s.lat, s.lon) < range * 0.08) return s;
+    Object.assign(s, { key, lat, lon, list: [], ways: [] });
     const far = range * 1.35,
-      on = FLY.st.route ? new Set(FLY.st.route.pts.map(p => p.name)) : new Set();
+      on = FLY.st.route ? new Set(FLY.st.route.pts.map(p => p.name)) : new Set(),
+      N = NAV.net;
     // (the wider the view, the fewer of them)
     if (D.layers.ARPT)
       for (const [i] of NAV.nearAirports(lat, lon, far)
@@ -99,11 +114,243 @@ const ND = {
         s.list.push(['STA', NAV.beacons[i].id, NAV.beacons[i].lat, NAV.beacons[i].lon]);
     if (D.layers.WPT && range <= 40)
       for (const [i] of NAV.nearPoints(lat, lon, far)
-        .filter(([i]) => !NAV.net.radio.has(i))
+        .filter(([i]) => !N.radio.has(i))
         .slice(0, 34))
-        s.list.push(['WPT', NAV.net.names[i], NAV.net.lat[i], NAV.net.lon[i]]);
+        s.list.push(['WPT', N.names[i], N.lat[i], N.lon[i]]);
     s.list = s.list.filter(p => !on.has(p[1]));
-    return s.list;
+    // the airways' names, at the middle of their longer stretches in sight, each once
+    if (D.layers.AWY && range <= 160) {
+      const got = new Set(),
+        cand = [];
+      for (const [i] of NAV.nearPoints(lat, lon, range))
+        for (let k = N.head[i]; k < N.head[i + 1]; k++) {
+          const e = N.link[k];
+          if (N.ea[e] === i && N.len[e] > range * 0.12) cand.push(e);
+        }
+      for (const e of cand.sort((a, b) => N.len[b] - N.len[a])) {
+        const name = N.ways[N.ew[e]][0];
+        if (got.has(name) || got.size > 15) continue;
+        got.add(name);
+        const [a, b] = [N.ea[e], N.eb[e]],
+          m = NAV.onward(N.lat[a], N.lon[a], NAV.bearing(N.lat[a], N.lon[a], N.lat[b], N.lon[b]), N.len[e] / 2);
+        s.ways.push([name, ...m]);
+      }
+    }
+    return s;
+  },
+
+  /* ---------- the ground under it all: north up, drawn now and then and turned with the aeroplane ---------- */
+  BASE: 2100, // px: wide enough for the farthest corner whichever way it is turned
+  STALE: 60, // px moved before it is drawn anew
+  base: null, // the picture shown: { cv, g, key, lat, lon, px, alt }
+  next: null, // … and the one being drawn
+  job: null,
+  under(S, D, px, range) {
+    const { lat, lon } = FLY.st,
+      key = [range, D.layers.TERR, D.layers.AWY].join(),
+      B = this.base,
+      far = b => NAV.dist(lat, lon, b.lat, b.lon) * px,
+      // (the heights are coloured by how far under the aeroplane they lie)
+      deep = b => D.layers.TERR && Math.abs(S.alt - b.alt) > 400 && Math.min(S.alt, b.alt) < 32000;
+    if (B && B.key === key && far(B) < this.BASE / 4) {
+      // a new one is drawn beside it, a few milliseconds a frame (`work`), and takes its place when it is done
+      if (!this.job && (far(B) > this.STALE || deep(B))) this.job = this.paint(S.alt, key, px, range, D.layers);
+      return B;
+    }
+    // something else is wanted: at once
+    this.job = this.paint(S.alt, key, px, range, D.layers);
+    while (this.job) this.work(1e9);
+    return this.base;
+  },
+  /* on with the drawing for so many milliseconds; true when a new picture has taken its place */
+  work(ms) {
+    if (!this.job) return false;
+    const t = performance.now();
+    do {
+      if (this.job.next().done) {
+        this.job = null;
+        [this.base, this.next] = [this.next, this.base];
+        return true;
+      }
+    } while (performance.now() - t < ms);
+    return false;
+  },
+  *paint(alt, key, px, range, layers) {
+    const B = this.next || (this.next = { cv: KIT.canvas(this.BASE, this.BASE) }),
+      { lat, lon } = FLY.st,
+      g = B.g || (B.g = B.cv.getContext('2d')),
+      { TERR, AWY } = layers,
+      C = this.COL,
+      M = this.BASE / 2,
+      far = (M * 1.42) / px,
+      at = (la, lo) => {
+        const d = NAV.dist(lat, lon, la, lo) * px,
+          a = NAV.bearing(lat, lon, la, lo) * DEG;
+        return [M + d * Math.sin(a), M - d * Math.cos(a)];
+      };
+    Object.assign(B, { key, lat, lon, px, alt });
+    g.clearRect(0, 0, this.BASE, this.BASE);
+    if (TERR && CHART.ready()) yield* this.terrain(g, alt, M, px, lat, lon);
+    if (range > 1) {
+      g.lineJoin = 'round';
+      for (const [kind, col, wide, dash, most] of [
+        ['border', C.border, 2, [14, 7], 700],
+        ['lakes', C.coast, 1.6, [], 200],
+        ['coast', C.coast, 2.4, [], 700],
+      ]) {
+        if (range > most) continue;
+        const todo = [];
+        CHART.lines(kind, lat, lon, far, (pts, a, b) => todo.push([pts, a, b]));
+        g.setLineDash(dash);
+        g.strokeStyle = col;
+        g.lineWidth = wide;
+        for (let k = 0; k < todo.length; k++) {
+          const [pts, a, b] = todo[k];
+          // (points nearer together than a pixel or two are passed over)
+          let x0 = 1e9,
+            y0 = 1e9;
+          g.beginPath();
+          for (let i = a; i < b; i++) {
+            const [x, y] = at(pts[2 * i], pts[2 * i + 1]);
+            if (i > a && i < b - 1 && Math.abs(x - x0) + Math.abs(y - y0) < 2.5) continue;
+            g[i === a ? 'moveTo' : 'lineTo'](x, y);
+            x0 = x;
+            y0 = y;
+          }
+          g.stroke();
+          if (k % 12 === 11) yield;
+        }
+      }
+      g.setLineDash([]);
+    }
+    if (AWY && range <= 320 && range > 1) {
+      const N = NAV.net,
+        all = NAV.nearPoints(lat, lon, far);
+      g.strokeStyle = C.way;
+      g.lineWidth = 1.6;
+      for (let q = 0; q < all.length; q++) {
+        const i = all[q][0],
+          p = at(N.lat[i], N.lon[i]);
+        g.beginPath();
+        for (let k = N.head[i]; k < N.head[i + 1]; k++) {
+          const e = N.link[k],
+            j = N.ea[e] === i ? N.eb[e] : N.ea[e];
+          // (each once; on a wide view the high ones alone)
+          if (j < i || (range > 80 && !N.high(e))) continue;
+          g.moveTo(...p);
+          g.lineTo(...at(N.lat[j], N.lon[j]));
+        }
+        g.stroke();
+        if (q % 40 === 39) yield;
+      }
+    }
+  },
+  /* the ground in coarse squares, as such a display shows it: red above the aeroplane, amber about its height, green
+     under it; further down only how the land lies, faintly */
+  CELL: 7,
+  *terrain(g, alt, M, px, lat, lon) {
+    const n = Math.ceil((2 * M) / this.CELL),
+      cv = this.tcv || (this.tcv = KIT.canvas(n, n)),
+      t = cv.getContext('2d'),
+      img = t.createImageData(n, n),
+      d = img.data;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const x = ((i + 0.5) * this.CELL - M) / px,
+          y = (M - (j + 0.5) * this.CELL) / px,
+          r = Math.hypot(x, y);
+        if (r * px > M * 1.02) continue;
+        const [la, lo] = NAV.onward(lat, lon, (Math.atan2(x, y) / DEG + 360) % 360, r),
+          h = CHART.smooth(la, lo),
+          o = (j * n + i) * 4,
+          up = h - alt,
+          odd = (i + j) & 1;
+        if (h < 60) continue;
+        let c;
+        if (up > 2000) c = odd ? [176, 24, 15, 230] : [92, 10, 6, 220];
+        else if (up > -500) c = odd || up > 1200 ? [196, 132, 18, 215] : [104, 68, 7, 200];
+        else if (up > -2000) c = odd ? [30, 150, 50, 215] : [14, 80, 26, 190];
+        else {
+          // how the land lies: dark green, olive, brown, grey
+          const k = Math.min(1, h / 16000);
+          c = [26 + 84 * k, 44 + 38 * k, 26 + 46 * k * k, 120 + 110 * k];
+        }
+        d[o] = c[0];
+        d[o + 1] = c[1];
+        d[o + 2] = c[2];
+        d[o + 3] = c[3];
+      }
+      if (j % 6 === 5) yield;
+    }
+    t.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(cv, 0, 0, n * this.CELL, n * this.CELL);
+    g.imageSmoothingEnabled = true;
+  },
+
+  /* ---------- an airfield: its runways to scale, near by its taxiways, stands and the way it is taxied ---------- */
+  field(apt, at, px, close) {
+    const g = this.g,
+      C = this.COL,
+      F = TAXI.field(apt),
+      m = 1 / 1852,
+      P = p => at(...F.F.from(...p));
+    g.lineCap = 'butt';
+    if (close) {
+      g.strokeStyle = '#3f4a52';
+      g.lineWidth = Math.max(4, 24 * m * px);
+      const L = TAXI.lines(F);
+      g.beginPath();
+      for (const l of L) {
+        g.moveTo(...P(l.a));
+        g.lineTo(...P(l.b));
+      }
+      g.stroke();
+      for (const s of F.stands) {
+        const [x, y] = P(F.main.at(s.u, F.main.side * 392));
+        this.text(s.name, x, y + 7, 20, C.dim, 'center');
+      }
+      const said = new Set();
+      for (const l of L) {
+        if (!l.name || said.has(l.name)) continue;
+        said.add(l.name);
+        const f = l.name.length > 1 ? 0.62 : 0.43,
+          [x, y] = P([l.a[0] + (l.b[0] - l.a[0]) * f, l.a[1] + (l.b[1] - l.a[1]) * f]);
+        this.text(l.name, x, y + 8, 23, C.amber, 'center', 700);
+      }
+    }
+    for (const r of F.runs) {
+      const a = P(r.a),
+        b = P(r.b);
+      g.strokeStyle = close ? '#8f979c' : C.ink;
+      g.lineWidth = Math.max(close ? 6 : 5, 46 * m * px);
+      g.beginPath();
+      g.moveTo(...a);
+      g.lineTo(...b);
+      g.stroke();
+      if (close) {
+        g.strokeStyle = C.ink;
+        g.lineWidth = 1.5;
+        g.setLineDash([12, 10]);
+        g.beginPath();
+        g.moveTo(...a);
+        g.lineTo(...b);
+        g.stroke();
+        g.setLineDash([]);
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+          k = 24 / d;
+        this.text(r.w.a.id, a[0] - (b[0] - a[0]) * k, a[1] - (b[1] - a[1]) * k + 9, 27, C.ink, 'center', 700);
+        this.text(r.w.b.id, b[0] + (b[0] - a[0]) * k, b[1] + (b[1] - a[1]) * k + 9, 27, C.ink, 'center', 700);
+      }
+    }
+  },
+  /* the place so many miles along the route */
+  on(P, nm) {
+    if (nm <= P[0].nm || nm >= P[P.length - 1].nm) return null;
+    const i = P.findIndex(p => p.nm >= nm),
+      a = P[i - 1],
+      b = P[i];
+    return NAV.onward(a.lat, a.lon, NAV.bearing(a.lat, a.lon, b.lat, b.lon), nm - a.nm);
   },
   text(s, x, y, size, col, al = 'left', weight = 400) {
     const g = this.g;
@@ -112,9 +359,19 @@ const ND = {
     g.fillStyle = col;
     g.fillText(s, x, y);
   },
-  sign(kind, x, y, name) {
+  /* names keep off one another: what comes first has the place; → is there room */
+  boxes: [],
+  room(x, y, w, h) {
+    for (const b of this.boxes) if (x < b[0] + b[2] && b[0] < x + w && y < b[1] + b[3] && b[1] < y + h) return false;
+    this.boxes.push([x, y, w, h]);
+    return true;
+  },
+  /* `must`: drawn whatever lies there */
+  sign(kind, x, y, name, col = null, must = false) {
     const g = this.g,
       C = this.COL;
+    if (!this.room(x - 10, y - 10, 20, 20) && !must) return;
+    const free = this.room(x + 14, y + 2, name.length * 15.5, 24) || must;
     g.lineWidth = 3;
     g.beginPath();
     if (kind === 'ARPT') {
@@ -136,7 +393,7 @@ const ND = {
       g.quadraticCurveTo(x - 2.5, y - 2.5, x, y - 11);
     }
     g.stroke();
-    this.text(name, x + 17, y + 22, 25, g.strokeStyle);
+    if (free) this.text(name, x + 17, y + 22, 25, col || g.strokeStyle);
   },
   draw(S, D) {
     const g = this.g,
@@ -145,8 +402,10 @@ const ND = {
       range = this.RANGES[D.ndRange],
       plan = mode === 'PLAN',
       cx = W / 2,
-      cy = plan ? H * 0.54 : H * 0.89,
-      R = plan ? H * 0.4 : H * 0.72,
+      close = range < 1,
+      // (on the ground what is behind it counts as well)
+      cy = plan ? H * 0.54 : close ? H * 0.7 : H * 0.89,
+      R = plan ? H * 0.4 : close ? H * 0.53 : H * 0.72,
       px = R / range,
       up = plan ? 0 : S.trueHdg,
       // (the rose is a compass': it shows magnetic north)
@@ -156,11 +415,28 @@ const ND = {
     g.fillRect(0, 0, W, H);
     g.lineJoin = 'round';
     g.textBaseline = 'alphabetic';
+    // (the corners' words, the aeroplane)
+    this.boxes = [
+      [0, 0, 330, 160],
+      [W - 214, 0, 214, 150],
+      [0, H - 250, 110, 250],
+      [cx - 16, cy, 32, 44],
+    ];
     // the rose
     g.save();
     g.beginPath();
     g.rect(0, plan ? 0 : 74, W, H);
     g.clip();
+    if (mode === 'MAP' || plan) {
+      const B = this.under(S, D, px, range),
+        d = NAV.dist(st.lat, st.lon, B.lat, B.lon) * px,
+        a = NAV.bearing(st.lat, st.lon, B.lat, B.lon) * DEG;
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(-up * DEG);
+      if (!close) g.drawImage(B.cv, d * Math.sin(a) - this.BASE / 2, -d * Math.cos(a) - this.BASE / 2);
+      g.restore();
+    }
     g.strokeStyle = g.fillStyle = C.ink;
     g.lineWidth = 3;
     if (!plan) {
@@ -195,7 +471,13 @@ const ND = {
       g.arc(cx, cy, R, 0, TAU);
     }
     g.stroke();
-    this.text(String(range / 2), cx + R / 2 + 8, cy - 10, 25, C.cyan);
+    this.text(
+      close ? ((range / 2) * 1852 > 700 ? '750 M' : '') : String(range / 2),
+      cx + R / 2 + 8,
+      cy - 10,
+      25,
+      C.cyan
+    );
     // what lies there
     const at = (la, lo) => {
       const d = NAV.dist(st.lat, st.lon, la, lo) * px,
@@ -203,8 +485,42 @@ const ND = {
       return [cx + d * Math.sin(a), cy - d * Math.cos(a)];
     };
     if (mode === 'MAP' || plan) {
-      for (const [kind, name, la, lo] of this.around(S, D, range)) this.sign(kind, ...at(la, lo), name);
-      const P = st.to && st.route ? st.route.pts : [],
+      const seen = this.around(S, D, range),
+        ports = [NAV.find(st.at), st.to && NAV.find(st.to)].filter(Boolean);
+      // the airports flown from and to, with their runways, near them
+      if (range <= 40)
+        for (const a of ports)
+          if (NAV.dist(st.lat, st.lon, a.lat, a.lon) < range * 1.6 + 3) this.field(a, at, px, close);
+      if (range <= 40 && range > 1 && st.route && st.to) {
+        // the runway's line drawn on for 14 miles before it
+        const e = NAV.find(st.to).ends.find(e => e.id === st.route.arr);
+        g.strokeStyle = C.ink;
+        g.lineWidth = 2;
+        g.setLineDash([16, 12]);
+        g.beginPath();
+        g.moveTo(...at(e.lat, e.lon));
+        g.lineTo(...at(...NAV.onward(e.lat, e.lon, e.brg + 180, 14)));
+        g.stroke();
+        g.setLineDash([]);
+      }
+      // the way along the ground
+      const W0 = close && FLY.way;
+      if (W0) {
+        const F = TAXI.field(st.phase === 'ROLLOUT' || st.phase === 'TAXIIN' ? NAV.find(st.to) : NAV.find(st.at)).F,
+          Q = W0.way || W0.out;
+        g.strokeStyle = C.route;
+        g.lineWidth = 4;
+        g.beginPath();
+        let pen = false;
+        for (let i = 0; i < Q.length; i++) {
+          if (st.phase !== 'PUSH' && Q[i].s < st.s) continue;
+          g[pen ? 'lineTo' : 'moveTo'](...at(...F.from(Q[i].x, Q[i].y)));
+          pen = true;
+        }
+        g.stroke();
+      }
+      const P =
+          st.to && st.route && !close && !['ROLLOUT', 'TAXIIN', 'SHUTDOWN'].includes(st.phase) ? st.route.pts : [],
         i0 = Math.max(0, (S.ra > 0 ? st.leg : 1) - 1);
       g.strokeStyle = C.route;
       g.lineWidth = 4;
@@ -229,9 +545,48 @@ const ND = {
         // (names that would lie on one another are left out)
         if (last && Math.hypot(x - last[0], y - last[1]) < 34) return;
         last = [x, y];
-        this.sign('WPT', x, y, p.name);
-        if (i0 + i === st.leg) this.text(p.name, x + 17, y + 22, 25, C.route);
+        this.sign('WPT', x, y, p.name, i0 + i === st.leg ? C.route : null, true);
       });
+      if (!close) {
+        for (const [name, la, lo] of seen.ways) {
+          const [x, y] = at(la, lo);
+          if (this.room(x - 26, y - 20, 52, 24)) this.text(name, x, y, 22, '#7f9fc0', 'center');
+        }
+        for (const [kind, name, la, lo] of seen.list) this.sign(kind, ...at(la, lo), name);
+      }
+      // where the climb ends and the descent begins
+      for (const [name, nm] of P.length ? FLY.marks() : []) {
+        const p = this.on(P, nm);
+        if (!p) continue;
+        const [x, y] = at(...p);
+        g.strokeStyle = C.green;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, y, 8, 0, TAU);
+        g.stroke();
+        this.text(name, x + 15, y - 10, 25, C.green);
+      }
+      // where it will be, turning as it turns now, in half a minute, one, one and a half
+      if (S.ra > 0 && !plan && range <= 40) {
+        g.strokeStyle = C.ink;
+        g.lineWidth = 3;
+        let x = 0,
+          y = 0,
+          a = (st.track - up) * DEG;
+        const v = (S.gs / 3600) * px;
+        for (let k = 0; k < (range > 20 ? 3 : range > 10 ? 2 : 1); k++) {
+          g.beginPath();
+          for (let s = 0; s <= 24; s += 3) {
+            g[s ? 'lineTo' : 'moveTo'](cx + x, cy - y);
+            x += Math.sin(a) * v * 3;
+            y += Math.cos(a) * v * 3;
+            a += S.turn * 3 * DEG;
+          }
+          g.stroke();
+          x += Math.sin(a) * v * 3;
+          y += Math.cos(a) * v * 3;
+        }
+      }
     } else {
       // the course and how far off it is
       const a = (D.crs - mag) * DEG;
@@ -345,8 +700,8 @@ const ND = {
       'right'
     );
     this.text(S.nextNm.toFixed(1) + ' NM', W - 26, 134, 30, C.ink, 'right');
-    this.text(mode, 26, H - 24, 28, C.green);
-    this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
+    this.text(close ? 'GND' : mode, 26, H - 24, 28, C.green);
+    if (!close) this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
     this.tex.needsUpdate = true;
   },
 };

@@ -5,14 +5,38 @@ const { test } = require('../tests/support/harness');
 const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
 
-/* `until`: the flight is flown on till this is so */
-const FROM = 'from=UAAA&to=UACC&seed=3&';
+/* `until`: the flight is flown on till this is so; `set`: what is set on the panel then */
 const SHOTS = [
-  { name: 'push', query: FROM + 'hour=16.4&rel=114', until: "FLY.st.phase === 'PUSH' && FLY.st.t > 45", nd: 0 },
-  { name: 'takeoff', query: FROM + 'hour=17.6&rel=108', until: "FLY.st.phase === 'TAKEOFF' && FLY.S.ias > 128", nd: 1 },
-  { name: 'climb', query: FROM + 'hour=18.6&rel=103', until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 14000", nd: 2 },
-  { name: 'cruise', query: FROM + 'hour=12&rel=100', until: "FLY.st.phase === 'CRUISE' && FLY.st.leg > 4", nd: 4 },
-  { name: 'approach-night', query: FROM + 'hour=1', until: "FLY.st.phase === 'APPROACH' && FLY.st.togo < 4", nd: 0 },
+  {
+    name: 'map-taxi',
+    query: 'from=EGLL&to=LFPG&seed=4&hour=16.4&rel=114',
+    until: "FLY.st.phase === 'TAXI' && FLY.st.t > 40",
+  },
+  {
+    name: 'map-almaty',
+    query: 'from=UAAA&to=UACC&seed=3&hour=18.6&rel=103',
+    until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 7500",
+    nd: 3,
+  },
+  {
+    name: 'map-alps',
+    query: 'from=LSGG&to=LIMC&seed=4&hour=12&rel=100',
+    until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 9500",
+    nd: 4,
+  },
+  {
+    name: 'map-airways',
+    query: 'from=EDDF&to=LEMD&seed=4&hour=1',
+    until: "FLY.st.phase === 'CRUISE'",
+    nd: 4,
+    set: 'DESK.layers.AWY = true; DESK.layers.WPT = false',
+  },
+  {
+    name: 'map-atlantic',
+    query: 'from=EGLL&to=KJFK&seed=4&hour=16.4&rel=114',
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.togo < 1500",
+    nd: 7,
+  },
 ];
 for (const s of SHOTS)
   test(s.name, async ({ wp, page }) => {
@@ -20,12 +44,19 @@ for (const s of SHOTS)
     // (the address's own ?hour= comes after the harness's: the last one must win)
     await wp.boot({ query: s.query });
     await wp.eval(
-      ([until, nd]) => {
+      ([until, nd, set]) => {
         const f = new Function('return ' + until);
         for (let i = 0; i < 40000 && !f(); i++) FLY.step(0.5);
-        if (nd !== undefined) KNOBS.to('ndrange', (DESK.ndRange = nd));
+        step(0);
+        if (nd !== undefined) {
+          KNOBS.to('ndrange', (DESK.ndRange = nd));
+          DESK.ndSet = DESK.band;
+        }
+        new Function(set)();
+        DESK.ndDirty = true;
+        DESK.lamps();
       },
-      [s.until || 'true', s.nd]
+      [s.until || 'true', s.nd, s.set || '']
     );
     await wp.sim(s.sim || 2);
     await wp.eval(() => {

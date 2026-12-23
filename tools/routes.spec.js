@@ -72,29 +72,33 @@ test('routes', async ({ page }) => {
       g.clip();
       g.fillStyle = '#04100f';
       g.fillRect(X, Y, W, H);
-      for (const [set, fill] of [
-        [DATA_LAND, '#1b2a22'],
-        [DATA_LAKES, '#04100f'],
-      ])
-        for (const r of set) {
-          let a = 0,
-            b = 0,
+      for (const kind of ['border', 'lakes', 'coast']) {
+        const raw = atob(DATA_LAND[kind]),
+          b = Uint8Array.from(raw, c => c.charCodeAt(0)),
+          v = new DataView(b.buffer);
+        g.strokeStyle = kind === 'border' ? '#2c3a30' : '#4f8f86';
+        g.lineWidth = 0.8;
+        for (let o = 0; o < b.length;) {
+          let la = v.getInt32(o, true),
+            lo = v.getInt32(o + 4, true),
             pen = false;
+          const n = v.getInt32(o + 8, true);
+          o += 12;
           g.beginPath();
-          for (let i = 0; i < r.length; i += 2) {
-            a += r[i];
-            b += r[i + 1];
-            const p = flat(a / 100, b / 100);
-            if (!p) continue;
-            g[pen ? 'lineTo' : 'moveTo'](...at(p));
-            pen = true;
+          for (let i = 0; i < n; i++) {
+            if (i) {
+              la += v.getInt16(o, true);
+              lo += v.getInt16(o + 2, true);
+              o += 4;
+            }
+            if (i % 4 && i < n - 1) continue;
+            const p = flat(la / 1000, lo / 1000);
+            if (p) g[pen ? 'lineTo' : 'moveTo'](...at(p));
+            pen = !!p;
           }
-          g.fillStyle = fill;
-          g.fill();
-          g.strokeStyle = '#3d5a49';
-          g.lineWidth = 0.8;
           g.stroke();
         }
+      }
       g.lineWidth = 2.5;
       m.pts.forEach((p, i) => {
         if (!i) return;

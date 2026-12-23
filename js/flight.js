@@ -686,6 +686,12 @@ const FLIGHT = (() => {
           );
         }
       } else if (P && st.to) {
+        // on the way out the runway's course and the safe climb's speed are set, on the way in what was flown last
+        const out = !['ROLLOUT', 'TAXIIN', 'SHUTDOWN'].includes(st.phase);
+        if (out && ends().dep) {
+          S.crs = NAV.magnetic(ends().dep.brg, st.lat, st.lon);
+          S.want = PLANE.speeds(mass()).v2;
+        }
         S.next = P[1].name;
         S.nextNm = NAV.dist(st.lat, st.lon, P[1].lat, P[1].lon);
         S.nextMs = 0;
@@ -734,9 +740,27 @@ const FLIGHT = (() => {
     wind = AIR.wind(st.lat, st.lon, st.alt, st.ms);
     st.qnh = st.qnh || AIR.qnh(st.lat, st.lon, st.ms);
     show();
+    /* miles along the route: where it will be level, where it will go down → [[name, nm], …] still ahead */
+    function marks() {
+      if (!st.route || !st.to) return [];
+      const top = st.route.level * 100,
+        e = ends().arr.elev,
+        now = st.route.nm - (st.togo ?? st.route.nm),
+        out = [];
+      let d = 10;
+      while (d < st.route.nm && profile(d, e) < top) d += 0.5;
+      const down = st.route.nm - d;
+      if (st.phase === 'CLIMB' && st.vs > 300) {
+        const up = now + ((top - st.alt) / Math.max(700, st.vs * 0.72) / 60) * st.gs;
+        if (up < down) out.push(['T/C', up]);
+      }
+      if (['CLIMB', 'CRUISE'].includes(st.phase) && down > now) out.push(['T/D', down]);
+      return out;
+    }
     return {
       S,
       events,
+      marks,
       step,
       go,
       get st() {
