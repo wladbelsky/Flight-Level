@@ -1,0 +1,5 @@
+# shell scripts run in Docker: LF even in a Windows checkout
+*.sh text eol=lf
+# baked data: one long line each, nothing to compare
+js/data/*.js -diff
+js/three.min.js -diff

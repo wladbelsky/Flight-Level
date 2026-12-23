@@ -1,0 +1,91 @@
+'use strict';
+/* Shared helpers, the configuration, storage. Classic script: everything is global. */
+
+const TAU = Math.PI * 2,
+  DEG = Math.PI / 180;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrap = (x, m) => ((x % m) + m) % m;
+
+/* a seeded random stream (mulberry32): generation never uses Math.random */
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* real time in seconds; the sim's own time is T (js/main.js), advanced only in step() */
+const RT = () => performance.now() / 1000;
+const URLQ = new URLSearchParams(location.search);
+
+/* localStorage, prefixed (file:// pages share one origin with the sibling wallpapers), never throwing: storage throws
+   in private mode, is per monitor in Wallpaper Engine and wiped by its screensaver mode */
+const STORE = {
+  get(k) {
+    try {
+      const v = localStorage.getItem('flightlevel.' + k);
+      return v == null ? null : JSON.parse(v);
+    } catch (e) {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem('flightlevel.' + k, JSON.stringify(v));
+    } catch (e) {
+      /* full or forbidden: the wallpaper runs on without it */
+    }
+  },
+};
+
+const CFG = {
+  we: !!window.wallpaperRegisterAudioListener,
+  quality: 'auto', // auto | low | high
+  parallax: true, // the view leans a little after the pointer
+  light: 100, // %: the panel's own lighting by night
+  hour: null, // the light of this hour, or null: the PC's clock
+  samples: 4,
+  dpr: 2,
+  perf: STORE.get('perf') || {},
+};
+
+/* the card's name, asked as the renderer asks (high-performance: a PC with a card and Intel graphics is judged by the
+   card); the probe context is let go at once */
+function gpuName() {
+  try {
+    const g = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }),
+      e = g && g.getExtension('WEBGL_debug_renderer_info'),
+      n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : g ? String(g.getParameter(g.RENDERER)) : '';
+    const lose = g && g.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return n;
+  } catch (q) {
+    return '';
+  }
+}
+function weakGPU(n) {
+  return (
+    (/Intel/i.test(n) && /(UHD|HD Graphics|Iris)/i.test(n) && !/Arc/i.test(n)) ||
+    (/AMD|ATI/i.test(n) &&
+      /Radeon/i.test(n) &&
+      /(Radeon\(TM\) (R\d |Vega \d+ )?Graphics|Vega \d+|\b\d{3}M\b)/i.test(n) &&
+      !/\bRX\b|\bPro\b/i.test(n)) ||
+    /Mali|Adreno|PowerVR/i.test(n) ||
+    (!navigator.webdriver && /SwiftShader|llvmpipe|softpipe|Basic Render/i.test(n))
+  );
+}
+/* the preset is known before the renderer is made: ?q=, else what was kept (a change of it reloads the page) */
+CFG.quality = URLQ.get('q') || STORE.get('quality') || 'auto';
+CFG.gpu = gpuName();
+CFG.low = CFG.quality === 'low' || (CFG.quality === 'auto' && weakGPU(CFG.gpu));
+if (CFG.low) CFG.dpr = 1;
+if (URLQ.has('aa')) CFG.samples = +URLQ.get('aa') || 0;
+if (URLQ.has('hour')) CFG.hour = +URLQ.get('hour');

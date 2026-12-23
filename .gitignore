@@ -1,0 +1,23 @@
+# Machine-local notes: what is installed on *this* box, service addresses, timings.
+CLAUDE_ENV.md
+.claude/settings.local.json
+
+# downloaded sources of tools/build_nav.py (big, re-fetched on demand)
+data_src/
+
+# Node tooling (tests, formatting; never goes into the Workshop upload)
+node_modules/
+test-results/
+playwright-report/
+review/
+
+__pycache__/
+*.pyc
+*.log
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

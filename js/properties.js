@@ -1,0 +1,44 @@
+'use strict';
+/* Generated from project.json by tools/gen_properties.py — do not edit by hand */
+const WE_PROPERTIES = {
+ "schemecolor": {
+  "order": 0,
+  "text": "ui_browse_properties_scheme_color",
+  "type": "color",
+  "value": "0.11 0.11 0.1"
+ },
+ "light": {
+  "order": 30,
+  "text": "Panel lighting at night, %",
+  "type": "slider",
+  "min": 20,
+  "max": 150,
+  "value": 100
+ },
+ "parallax": {
+  "order": 31,
+  "text": "The view leans after the pointer",
+  "type": "bool",
+  "value": true
+ },
+ "quality": {
+  "order": 40,
+  "text": "Graphics quality",
+  "type": "combo",
+  "value": "auto",
+  "options": [
+   {
+    "label": "Auto",
+    "value": "auto"
+   },
+   {
+    "label": "Low (30 fps)",
+    "value": "low"
+   },
+   {
+    "label": "High",
+    "value": "high"
+   }
+  ]
+ }
+};
