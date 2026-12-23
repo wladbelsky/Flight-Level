@@ -49,7 +49,7 @@ test('the ball: nose up lowers the horizon, a right bank tilts it to the left', 
 });
 
 test('a code is written with clicks alone', async ({ wp, page }) => {
-  await wp.boot({ we: true });
+  await wp.boot({ we: true, query: 'from=UAAA' });
   for (const c of 'UACC') {
     const [x, y] = await spot(wp, 'k' + c);
     await page.mouse.move(x, y);
@@ -60,6 +60,10 @@ test('a code is written with clicks alone', async ({ wp, page }) => {
   }
   await wp.sim(0.5);
   expect(await wp.eval(() => DESK.pad)).toBe('UACC');
+  // … and EXEC sends it there
+  await page.mouse.click(...(await spot(wp, 'EXEC')));
+  await wp.sim(0.2);
+  expect(await wp.eval(() => [FLY.st.to, DESK.pad, DESK.note])).toEqual(['UACC', '', '']);
   expect(await wp.eval(() => KEYS.all.every(k => k.down === 0))).toBe(true);
 });
 
@@ -146,6 +150,8 @@ test('knobs: a click on the right half goes on, on the left back; held, it runs'
       ),
     click = async (id, e) => page.mouse.click(...(await at(id, e))),
     D = k => wp.eval(k => DESK[k], k);
+  // (from a number of one's own: the crew's follows the aeroplane)
+  await wp.eval(() => Object.assign(DESK, { hdg: 274, alt: 35000, mine: { hdg: 60, alt: 60 } }));
   await click('hdg', 1);
   expect(await D('hdg')).toBe(275);
   await click('hdg', -1);
@@ -171,6 +177,7 @@ test('knobs: a click on the right half goes on, on the left back; held, it runs'
 
 test('the autopilot’s modes put one another out', async ({ wp }) => {
   await wp.boot();
+  await wp.eval(() => Object.assign(DESK.on, { autothr: 1, cmd: 1, lnav: 1, vnav: 1 }));
   const on = id =>
     wp.eval(id => {
       DESK.press(id);
@@ -202,13 +209,14 @@ test('the still layer is drawn anew only when something in it has moved', async 
     const key = go(0.3);
     KEYS.byId.kA.goal = 0;
     go(0.5);
-    DESK.press('gear');
+    // (the crew moves the lever)
+    FLY.st.gearSet = 0;
     const lever = go(0.6);
     return { quiet, key, lever, after: go(1) };
   });
   expect(n.quiet).toBe(0);
   expect(n.key).toBeGreaterThan(0);
-  expect(n.lever).toBeGreaterThan(1);
+  expect(n.lever).toBeGreaterThan(0);
   expect(n.after).toBe(0);
 });
 
@@ -231,5 +239,65 @@ test('a window that changes its shape gets the other arrangement and leaves noth
   expect(c.geo).toBeLessThanOrEqual(b.geo);
   expect(c.tex).toBeLessThanOrEqual(b.tex);
   // what was set on the panel is still set
-  expect(await wp.eval(() => LAMPS.byId.lnav.on)).toBe(1);
+  expect(await wp.eval(() => LAMPS.byId.AUTONEXT.on)).toBe(1);
+});
+
+test('a code that is none is refused, and says so', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA' });
+  const say = code =>
+    wp.eval(code => {
+      for (const c of code) DESK.press('k' + c);
+      DESK.press('EXEC');
+      return [DESK.note, FLY.st.to];
+    }, code);
+  expect(await say('ZZZZ')).toEqual(['NOT IN DATA BASE', null]);
+  expect(await say('SCEL')).toEqual(['BEYOND RANGE', null]);
+  expect(await say('UAAA')).toEqual(['ALREADY THERE', null]);
+});
+
+test('the instruments show the flight: in the cruise and on the glide path', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
+  const read = () =>
+    wp.eval(() => {
+      __t.sim(3);
+      const I = PANEL.I,
+        drums = I.altimeter.root.children.filter(m => m.userData.at).map(m => (m.rotation.x / TAU) * 10);
+      return {
+        phase: FLY.S.phase,
+        alt: Math.floor(drums[0] + 0.02) * 10000 + Math.floor((drums[1] + 0.02) % 10) * 1000,
+        real: FLY.S.alt,
+        qnh: DESK.qnh - FLY.S.qnh,
+        card: wrap((I.compass.card.rotation.z / TAU) * 360 - FLY.S.hdg + 180, 360) - 180,
+        lamps: ['lnav', 'app', 'gearN', 'landlt'].map(k => (LAMPS.byId[k].on > 0 ? 1 : 0)),
+        next: FLY.S.next,
+      };
+    });
+  const c = await read();
+  expect(c.phase).toBe('CRUISE');
+  expect(Math.abs(c.alt - c.real)).toBeLessThan(1000);
+  expect(c.qnh).toBe(0);
+  expect(Math.abs(c.card)).toBeLessThan(0.5);
+  expect(c.lamps).toEqual([1, 0, 0, 0]);
+  await wp.eval(() => {
+    for (let i = 0; i < 9000 && !(FLY.st.phase === 'APPROACH' && FLY.st.togo < 4); i++) FLY.step(1);
+  });
+  const a = await read();
+  expect(a.phase).toBe('APPROACH');
+  expect(a.lamps).toEqual([0, 1, 1, 1]);
+  expect(a.next).toMatch(/^RW/);
+});
+
+test('faster than time only high up', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ts=20' });
+  const ran = () =>
+    wp.eval(() => {
+      const was = FLY.st.ms;
+      __t.sim(1);
+      return [FLY.S.phase, Math.round((FLY.st.ms - was) / 1000)];
+    });
+  expect((await ran())[1]).toBe(1);
+  await wp.eval(() => {
+    for (let i = 0; i < 2400; i++) FLY.step(1);
+  });
+  expect(await ran()).toEqual(['CRUISE', 20]);
 });

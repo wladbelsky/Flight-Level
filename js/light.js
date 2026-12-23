@@ -143,10 +143,19 @@ const LIGHT = (() => {
     for (const k of [-1, 1]) room.userData['seat' + k].material.color.set('#1b1a19').multiplyScalar(lerp(0.05, 1, day));
     for (const k of [-1, 1]) room.userData['patch' + k].material.color.copy(sky).multiplyScalar(bright * 9 + 0.05);
     room.userData.lamp.material.color.copy(WARM).multiplyScalar(lerp(0.55, 0.4, day));
-    const was = env;
-    env = pmrem.fromScene(room, 0.012, 1, 1000);
-    scene.environment = env.texture;
-    if (was) was.dispose();
+    // (the mirrored room costs more than a shadow: made anew only when it would look another)
+    if (
+      st.envEl === undefined ||
+      Math.abs(el - st.envEl) > 0.6 ||
+      Math.abs(((rel - st.envRel + 540) % 360) - 180) > 8
+    ) {
+      const was = env;
+      env = pmrem.fromScene(room, 0.012, 1, 1000);
+      scene.environment = env.texture;
+      if (was) was.dispose();
+      st.envEl = el;
+      st.envRel = rel;
+    }
     flood.intensity = lerp(75, 0, smoothstep(0, 0.6, day));
     glow();
     return true;

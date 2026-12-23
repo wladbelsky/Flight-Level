@@ -19,7 +19,7 @@ push only on the user's word.
 1. **The frame and a sample of the look** — done (accepted 2026-12-23: the warm grey-beige panel and the amber lighting stay): materials, altimeter, attitude ball, keys, day / night.
 2. **The whole panel** — done (accepted 2026-12-23): every instrument and screen, presses, layouts for 16:9, 21:9, 4:3, the still layer kept as a picture.
 3. **Data and routes** — done (accepted 2026-12-23): `tools/build_nav.py`, search, the route builder, a sheet of routes.
-4. Flight: physics, autopilot, push-back / engine start / taxi, every phase.
+4. **Flight** — done (accepted 2026-12-23): physics, autopilot, push-back / engine start / taxi, every phase; the instruments, the map's route and the log follow it.
 5. The map: modes, ranges, layers, terrain, the airfield close up.
 6. Terminal and ATC: ICAO entry, log, frequencies, a new destination under way, AUTO NEXT, saving, time away.
 7. Controls: autopilot knobs, pressure, VOR / ILS, units, minimums.
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → sun → core → navdb → route → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → sun → core → navdb → route → air → plane → taxi → flight → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -45,6 +45,10 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/land.js` | **generated** by `tools/build_land.py`: `DATA_LAND`, `DATA_LAKES`: rings, hundredths of a degree, steps from point to point |
 | `js/navdb.js` | **pure** `NAV`: the globe (`dist` nm, `bearing`, `onward`, `offWay`, `turn`), `variation`, `magnetic`, `airports` (runways' `ends`), `find(code)`, `beacons`, `net` (points and segments), `nearPoints / nearAirports / nearBeacons(lat, lon, nm)` |
 | `js/route.js` | **pure** `ROUTE`: `build(from, to, { windFrom, windTo, depEnd, arrEnd, level, away })`, `runway`, `level`, `approach`, `across` (A*), `pickNext` |
+| `js/air.js` | **pure** `AIR`: the standard atmosphere, `mach` / `ias` / `tas`, `wind`, `qnh` (a made-up smooth field till stage 8) |
+| `js/plane.js` | **pure** `PLANE`: masses, lift, drag, thrust, N1, fuel flow, `speeds(kg)`, `fuelFor(nm, tail)` |
+| `js/taxi.js` | **pure** `TAXI`: `field(apt)` (invented taxiways, always the same for an airport), `departure`, `arrival`, `along`, `lines` (for the map) |
+| `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
 | `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, the layers `STILL` / `LIVE`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
 | `js/controls.js` | `DECK` (root, holes, `hits`, `find`, `still`), `KEYS`, `LAMPS`, `KNOBS` (free or with `stops`), `WINDOW` (frames, seven-segment numbers, counters, captions) |
 | `js/dials.js` | `DIALS`: `casing`, `needle`, `drum`, altimeter, attitude; `dials-fly.js`: airspeed, turn, compass, vertical speed, radio altimeter, clock; `dials-sys.js`: engines, flaps, gear. Each returns `set(values)` |
@@ -54,12 +58,12 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel })`: the sun through side windows, the room metal and glass mirror, the night's flood |
-| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `DEMO` (movement till stage 4), frame limit, `perfReport` |
+| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `LOG`, `follow` (crew's settings, lamps), `pace` (faster only above 10 000 ft), frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=7`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=8`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -85,6 +89,16 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - Reckoned in the page on the basic PC: Almaty – Astana 5 ms, London – New York 11, Frankfurt – Singapore 21 (in Docker beside
   other tests the longest took 370).
 - Pure files are tested in Node without a page: `tests/support/pure.js`.
+
+## The flight
+- A point with a mass: thrust, drag and climb share its energy (`fly`); it looks at a place ahead on the line to steer
+  (`steer`); down a `profile` of heights by the miles to go. On the ground it follows a drawn way at the speed `pace` gives.
+- Phases: PARK PUSH TAXI HOLD LINEUP TAKEOFF CLIMB CRUISE DESCENT APPROACH FLARE ROLLOUT TAXIIN SHUTDOWN PARK.
+- `tests/flight.spec.js` flies 90 random flights (200 hours) from stand to stand and looks at 8866 runway ends' taxi ways.
+  After a change of js/flight.js, plane.js, taxi.js, route.js run it on a few seeds (`$env:SEED = 7`).
+- What the crew sets (`DESK.crew`) stands over what one turns after `MINE` s, till stage 7 lets it steer.
+- Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20`, `?hour=`, `?rel=`.
+- Terrain is not known to the flight: beside mountains it comes down the usual profile.
 
 ## Testing
 - `tools/test.ps1` (Docker, volume `flightlevel-node-modules`, port 8785); sheets: `-c tools/preview.config.js [-g name]` → `review/`.

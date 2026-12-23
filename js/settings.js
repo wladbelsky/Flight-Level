@@ -4,7 +4,7 @@
 
 const SETTINGS = (() => {
   const KEY = 'settings';
-  const URL_KEYS = { quality: 'q' };
+  const URL_KEYS = { quality: 'q', timescale: 'ts' };
   const kept = () => STORE.get(KEY) || {};
 
   /* at start, the stored values as if WE had sent them */

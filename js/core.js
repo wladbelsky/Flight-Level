@@ -52,7 +52,8 @@ const CFG = {
   parallax: true, // the view leans a little after the pointer
   bottom: 0, // px at the foot of the screen left to the task bar
   light: 100, // %: the panel's own lighting by night
-  hour: null, // the light of this hour, or null: the PC's clock
+  hour: null, // the light of this hour, or null: the sun where the aeroplane is
+  timeScale: 1, // how many times faster than time it flies, high up
   samples: 4,
   dpr: 2,
   perf: STORE.get('perf') || {},
@@ -90,3 +91,4 @@ CFG.low = CFG.quality === 'low' || (CFG.quality === 'auto' && weakGPU(CFG.gpu));
 if (CFG.low) CFG.dpr = 1;
 if (URLQ.has('aa')) CFG.samples = +URLQ.get('aa') || 0;
 if (URLQ.has('hour')) CFG.hour = +URLQ.get('hour');
+if (URLQ.has('ts')) CFG.timeScale = clamp(+URLQ.get('ts') || 1, 1, 60);

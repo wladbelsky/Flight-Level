@@ -1,6 +1,6 @@
 'use strict';
-/* The map screen: the module (tube, knobs, buttons) and its drawing. Stage 2: the picture's frame — the rose, the range,
-   the modes — over a made-up route; the real world comes with stage 5. */
+/* The map screen: the module (tube, knobs, buttons) and its drawing. The rose, the range, the modes, the route flown and what
+   lies round it; coasts, airways, weather, terrain and the airfield close up come with stage 5. */
 
 const ND = {
   W: 1280,
@@ -76,24 +76,35 @@ const ND = {
   },
 
   /* ---------- the drawing ---------- */
-  /* made up, till there is a real one: miles right and ahead of the aeroplane, north up */
-  ROUTE: [
-    ['', -46, -52],
-    ['', 0, 0],
-    ['LOVIT', 9, 42],
-    ['KZ', 34, 96],
-    ['BIRUN', 28, 168],
-    ['AST', 60, 236],
-  ],
-  PLACES: [
-    ['ARPT', 'UAAA', -52, -40],
-    ['ARPT', 'UAAH', 62, 58],
-    ['STA', 'ALM', -38, 22],
-    ['STA', 'BLH', 48, 128],
-    ['WPT', 'TUKIR', -30, 78],
-    ['WPT', 'OKTAM', 78, 24],
-    ['WPT', 'GARLI', -12, 130],
-  ],
+  /* what lies round the aeroplane, looked for anew when it has moved on or something is chosen: [kind, name, lat, lon] */
+  seen: { key: '', list: [], lat: 0, lon: 0 },
+  around(S, D, range) {
+    const s = this.seen,
+      { lat, lon } = FLY.st,
+      key = range + Object.values(D.layers).join();
+    if (key === s.key && NAV.dist(lat, lon, s.lat, s.lon) < range * 0.08) return s.list;
+    Object.assign(s, { key, lat, lon, list: [] });
+    const far = range * 1.35,
+      on = FLY.st.route ? new Set(FLY.st.route.pts.map(p => p.name)) : new Set();
+    // (the wider the view, the fewer of them)
+    if (D.layers.ARPT)
+      for (const [i] of NAV.nearAirports(lat, lon, far)
+        .filter(([i]) => range <= 160 || NAV.airports[i].sched === 2)
+        .slice(0, 26))
+        s.list.push(['ARPT', NAV.airports[i].icao, NAV.airports[i].lat, NAV.airports[i].lon]);
+    if (D.layers.STA && range <= 160)
+      for (const [i] of NAV.nearBeacons(lat, lon, far)
+        .filter(([i]) => NAV.beacons[i].kind === 'V' || range <= 20)
+        .slice(0, 26))
+        s.list.push(['STA', NAV.beacons[i].id, NAV.beacons[i].lat, NAV.beacons[i].lon]);
+    if (D.layers.WPT && range <= 40)
+      for (const [i] of NAV.nearPoints(lat, lon, far)
+        .filter(([i]) => !NAV.net.radio.has(i))
+        .slice(0, 34))
+        s.list.push(['WPT', NAV.net.names[i], NAV.net.lat[i], NAV.net.lon[i]]);
+    s.list = s.list.filter(p => !on.has(p[1]));
+    return s.list;
+  },
   text(s, x, y, size, col, al = 'left', weight = 400) {
     const g = this.g;
     g.font = `${weight} ${size}px "B612 Mono"`;
@@ -137,7 +148,10 @@ const ND = {
       cy = plan ? H * 0.54 : H * 0.89,
       R = plan ? H * 0.4 : H * 0.72,
       px = R / range,
-      up = plan ? 0 : S.hdg;
+      up = plan ? 0 : S.trueHdg,
+      // (the rose is a compass': it shows magnetic north)
+      mag = plan ? 0 : S.hdg,
+      st = FLY.st;
     g.fillStyle = '#020605';
     g.fillRect(0, 0, W, H);
     g.lineJoin = 'round';
@@ -154,7 +168,7 @@ const ND = {
       g.arc(cx, cy, R, -Math.PI * 0.97, -Math.PI * 0.03);
       g.stroke();
       for (let d = 0; d < 360; d += 5) {
-        const a = wrap(d - up + 180, 360) - 180;
+        const a = wrap(d - mag + 180, 360) - 180;
         if (Math.abs(a) > 84) continue;
         const s = Math.sin(a * DEG),
           c = Math.cos(a * DEG),
@@ -183,28 +197,44 @@ const ND = {
     g.stroke();
     this.text(String(range / 2), cx + R / 2 + 8, cy - 10, 25, C.cyan);
     // what lies there
-    const at = (e, n) => {
-      const a = -up * DEG,
-        x = e * Math.cos(a) - n * -Math.sin(a) * -1,
-        y = e * -Math.sin(a) + n * Math.cos(a);
-      return [cx + x * px, cy - y * px];
+    const at = (la, lo) => {
+      const d = NAV.dist(st.lat, st.lon, la, lo) * px,
+        a = (NAV.bearing(st.lat, st.lon, la, lo) - up) * DEG;
+      return [cx + d * Math.sin(a), cy - d * Math.cos(a)];
     };
     if (mode === 'MAP' || plan) {
-      for (const [kind, name, e, n] of this.PLACES) if (D.layers[kind]) this.sign(kind, ...at(e, n), name);
+      for (const [kind, name, la, lo] of this.around(S, D, range)) this.sign(kind, ...at(la, lo), name);
+      const P = st.to && st.route ? st.route.pts : [],
+        i0 = Math.max(0, (S.ra > 0 ? st.leg : 1) - 1);
       g.strokeStyle = C.route;
       g.lineWidth = 4;
       g.beginPath();
-      this.ROUTE.forEach(([, e, n], i) => g[i ? 'lineTo' : 'moveTo'](...at(e, n)));
+      P.slice(i0).forEach((p, i) => {
+        // (a long leg is a great circle: bent on the way)
+        const q = P[i0 + i - 1],
+          n = i ? Math.min(12, Math.ceil((p.nm - q.nm) / 90)) : 1;
+        for (let k = 1; k <= n; k++) {
+          const [la, lo] =
+            k === n
+              ? [p.lat, p.lon]
+              : NAV.onward(q.lat, q.lon, NAV.bearing(q.lat, q.lon, p.lat, p.lon), ((p.nm - q.nm) * k) / n);
+          g[i ? 'lineTo' : 'moveTo'](...at(la, lo));
+        }
+      });
       g.stroke();
-      this.ROUTE.forEach(([name, e, n], i) => {
-        if (!name) return;
-        const [x, y] = at(e, n);
-        this.sign('WPT', x, y, name);
-        if (i === 2) this.text(name, x + 17, y + 22, 25, C.route);
+      let last = null;
+      P.slice(i0).forEach((p, i) => {
+        const [x, y] = at(p.lat, p.lon);
+        if (x < -60 || x > W + 60 || y < -40 || y > H + 40) return;
+        // (names that would lie on one another are left out)
+        if (last && Math.hypot(x - last[0], y - last[1]) < 34) return;
+        last = [x, y];
+        this.sign('WPT', x, y, p.name);
+        if (i0 + i === st.leg) this.text(p.name, x + 17, y + 22, 25, C.route);
       });
     } else {
       // the course and how far off it is
-      const a = (D.crs - up) * DEG;
+      const a = (D.crs - mag) * DEG;
       g.save();
       g.translate(cx, cy);
       g.rotate(a);
@@ -257,7 +287,7 @@ const ND = {
     if (plan) {
       g.save();
       g.translate(cx, cy);
-      g.rotate(S.hdg * DEG);
+      g.rotate(S.trueHdg * DEG);
       g.moveTo(0, -20);
       g.lineTo(14, 16);
       g.lineTo(-14, 16);
@@ -303,7 +333,17 @@ const ND = {
     g.stroke();
     g.restore();
     this.text(S.next, W - 26, 50, 34, C.route, 'right', 700);
-    this.text(S.nextEta + 'Z', W - 26, 92, 30, C.ink, 'right');
+    const eta = new Date(S.nextMs || 0);
+    this.text(
+      S.nextMs
+        ? String(eta.getUTCHours()).padStart(2, '0') + String(eta.getUTCMinutes()).padStart(2, '0') + 'Z'
+        : '----Z',
+      W - 26,
+      92,
+      30,
+      C.ink,
+      'right'
+    );
     this.text(S.nextNm.toFixed(1) + ' NM', W - 26, 134, 30, C.ink, 'right');
     this.text(mode, 26, H - 24, 28, C.green);
     this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));

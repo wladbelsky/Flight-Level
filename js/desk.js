@@ -20,7 +20,6 @@ const DESK = {
   layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: false, TERR: false },
   on: { autothr: 1, vnav: 1, lnav: 1, cmd: 1 },
   autoNext: true,
-  gearDown: true,
   pad: '',
   note: '',
   page: 'LOG',
@@ -33,6 +32,41 @@ const DESK = {
     ['vnav', 'flch', 'vshold', 'althold', 'app'],
   ],
 
+  /* Till one's own numbers steer (stage 7) the crew sets them: what one has turned stands for `MINE` s, then the crew
+     sets it back */
+  mine: {},
+  MINE: 60,
+  crew(S, dt) {
+    for (const k in this.mine) if ((this.mine[k] -= dt) <= 0) delete this.mine[k];
+    const set = (k, v) => {
+      if (k in this.mine || this[k] === v) return;
+      this[k] = v;
+      this.ndDirty = true;
+    };
+    const air = S.phase === 'TAKEOFF' || S.ra > 0;
+    set('spd', Math.round(S.want || 0) || 110);
+    set('alt', S.level || 0);
+    set('hdg', Math.round(S.hdg) || 360);
+    if (S.crs !== undefined) set('crs', Math.round(S.crs) || 360);
+    set('qnh', S.qnh);
+    // what the autopilot is doing
+    const app = S.phase === 'APPROACH' && S.near,
+      on = {
+        autothr: air,
+        cmd: air && S.ra > 400,
+        lnav: air && !app,
+        vnav: air && S.ra > 400 && !app,
+        app: app || S.phase === 'FLARE',
+      },
+      key = JSON.stringify(on);
+    if (key !== this.was) {
+      this.was = key;
+      for (const k of ['autothr', 'vnav', 'flch', 'lnav', 'hdghold', 'vshold', 'althold', 'loc', 'app', 'cmd'])
+        this.on[k] = on[k] ? 1 : 0;
+      this.vsOn = false;
+      this.lamps();
+    }
+  },
   /* the knobs put where the settings are (after the panel is built) */
   init() {
     KNOBS.to('light', this.lightAt);
@@ -57,6 +91,8 @@ const DESK = {
     else if (id === 'ndmode') KNOBS.to(id, (this.ndMode = ring(this.ndMode, ND.MODES.length)));
     else if (id === 'ndrange') KNOBS.to(id, (this.ndRange = ring(this.ndRange, ND.RANGES.length)));
     else return;
+    if (['spd', 'hdg', 'crs', 'alt', 'vs'].includes(id)) this.mine[id] = this.MINE;
+    if (id === 'baro') this.mine.qnh = this.MINE;
     if (id === 'light') LIGHT.glow();
     this.ndDirty = true;
     KNOBS.nudge(id, d);
@@ -66,10 +102,8 @@ const DESK = {
     if (!this.chr) this.chrono = 0;
   },
   press(id) {
-    if (id === 'gear') {
-      this.gearDown = !this.gearDown;
-      return;
-    }
+    // (the lever is the crew's: stage 7)
+    if (id === 'gear') return;
     const nd = /^nd(.+)$/.exec(id),
       key = /^k(.+)$/.exec(id),
       fn = /^fn(.+)$/.exec(id);
@@ -78,7 +112,8 @@ const DESK = {
     else if (fn) {
       if (fn[1] === 'AUTONEXT') this.autoNext = !this.autoNext;
       else if (fn[1] !== 'PREV' && fn[1] !== 'NEXT') this.page = fn[1];
-    } else if (['cmd', 'autothr'].includes(id)) this.on[id] = this.on[id] ? 0 : 1;
+    } else if (id === 'EXEC') this.exec();
+    else if (['cmd', 'autothr'].includes(id)) this.on[id] = this.on[id] ? 0 : 1;
     else {
       const G = this.GROUPS.filter(g => g.includes(id));
       if (!G.length) return;
@@ -89,6 +124,13 @@ const DESK = {
     }
     this.lamps();
     this.cduDirty = this.ndDirty = true;
+  },
+  /* what is typed, done: an airport to fly to */
+  exec() {
+    if (!this.pad) return;
+    const why = FLY.go(this.pad.trim());
+    if (why) this.note = why;
+    this.pad = '';
   },
   PAD: 22, // the most that is typed
   type(c) {

@@ -22,6 +22,9 @@ const PROP = {
     CFG.bottom = clamp(+v || 0, 0, 200);
     if (ready) resize();
   },
+  timescale: v => {
+    CFG.timeScale = clamp(+v || 1, 1, 60);
+  },
   parallax: v => {
     CFG.parallax = !!v;
   },
@@ -180,7 +183,7 @@ function resize() {
     if (PANEL.name) PANEL.clear();
     PANEL.build(L);
     DESK.init();
-    if (ready) PANEL.show(DEMO.S, DESK);
+    if (ready) PANEL.show(FLY.S, DESK);
   }
   renderer.setSize(w, h, false);
   CAM.resize(w, h);
@@ -254,94 +257,108 @@ const HAND = {
   },
 };
 
-/* ---------- stage 2: the instruments shown at work, nothing flown yet ---------- */
-const DEMO = {
-  S: {
-    ias: 280,
-    mach: 0.62,
-    tas: 402,
-    gs: 431,
-    vmo: 352,
-    alt: 11640,
-    qnh: 1013.25,
-    vs: 1700,
-    hdg: 38,
-    pitch: 5,
-    roll: 0,
-    fdPitch: 0,
-    fdRoll: 0,
-    turn: 0,
-    slip: 0,
-    gsDev: 0,
-    loc: 0,
-    dev: 0,
-    to: 1,
-    ra: 3000,
-    utc: 50640,
-    n1: [91, 91],
-    egt: [640, 652],
-    ff: [3820, 3860],
-    fuel: 21840,
-    flap: 0,
-    lever: 1,
-    gear: [1, 1, 1],
-    wind: [252, 34],
-    next: 'LOVIT',
-    nextNm: 42,
-    nextEta: '1409',
+/* ---------- the flight, and what is said of it ---------- */
+let FLY = null;
+const LOG = {
+  lines: [], // [text, colour], the newest last
+  add(ms, s, c = 'g') {
+    const d = new Date(ms),
+      t = String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
+    this.lines.push([`${t} ${s}`.slice(0, CDU.COLS), c]);
+    if (this.lines.length > 200) this.lines.shift();
+    DESK.cduDirty = true;
   },
-  LOG: [
-    ['1402 ALMATY TOWER 119.4', 'c'],
-    ['WIND 230/08 RWY 23R', 'g'],
-    ['CLEARED FOR TAKE-OFF', 'g'],
-    ['CLEARED TAKE-OFF 23R', 'w'],
-    ['1404 ALMATY APP 131.6', 'c'],
-    ['CLIMB FL 350', 'g'],
-    ['DIRECT TO LOVIT', 'g'],
-    ['CLIMB FL350 DCT LOVIT', 'w'],
-    ['1409 ALTIMETER 1013', 'a'],
-  ],
-  step(dt) {
-    const S = this.S,
-      t = T;
-    S.roll = 14 * Math.sin(t * 0.13) + 1.2 * Math.sin(t * 0.7);
-    S.pitch = 5 + 2.4 * Math.sin(t * 0.19) + 0.3 * Math.sin(t * 1.1);
-    S.turn = S.roll * 0.085;
-    S.slip = 0.25 * Math.sin(t * 0.7) * Math.sin(t * 0.31);
-    S.hdg = wrap(S.hdg + S.turn * dt, 360);
-    S.vs = 1700 + 500 * Math.sin(t * 0.19);
-    S.alt += (S.vs / 60) * dt;
-    S.ias = 280 + 4 * Math.sin(t * 0.21);
-    S.fdRoll = 9 * Math.sin(t * 0.13 + 0.4) - S.roll * 0.6;
-    S.fdPitch = 2.2 * Math.sin(t * 0.19 + 0.5);
-    S.gsDev = 1.2 * Math.sin(t * 0.11);
-    S.loc = 0.9 * Math.cos(t * 0.09);
-    S.dev = 1.1 * Math.sin(t * 0.07);
-    S.n1 = [91.2 + 0.4 * Math.sin(t * 0.5), 91.0 + 0.4 * Math.sin(t * 0.47 + 1)];
-    S.egt = [641 + 4 * Math.sin(t * 0.3), 652 + 4 * Math.sin(t * 0.33)];
-    S.fuel = 21840 - t * 2.1;
-    S.nextNm = Math.max(0, 42 - t * 0.12);
-    S.utc += dt;
-    // the lever, and the legs after it
-    const go = (a, b, v) => (a < b ? Math.min(b, a + v) : Math.max(b, a - v));
-    S.lever = go(S.lever, DESK.gearDown ? 0 : 1, dt * 2.5);
-    S.gear = S.gear.map((g, i) => go(g, DESK.gearDown ? 1 : 0, dt / (6 + i)));
-    LAMPS.set('altalert', 0.85);
-    LAMPS.set('seatbelt', 0.75);
-    if (DESK.cduDirty) {
-      DESK.cduDirty = false;
-      DESK.lamps();
-      CDU.draw({ title: 'ATC ' + DESK.page, page: '1/3', rows: this.LOG, pad: DESK.pad, note: DESK.note });
+  /* the plain course of the flight, till the controllers speak (stage 6) */
+  SAY: {
+    ROUTE: e => [`FLIGHT TO ${e.to}`, 'c'],
+    PUSH: () => ['PUSH BACK, ENGINE START'],
+    TAXIVIA: e => [`TAXI RWY ${e.run} VIA ${e.via.join(' ')}`],
+    STOP: e => [`HOLD SHORT RWY ${e.run}`, 'a'],
+    GO: () => ['CROSS RUNWAY'],
+    HOLD: () => ['HOLDING POINT', 'a'],
+    LINEUP: () => ['LINE UP AND WAIT'],
+    TAKEOFF: () => ['TAKE-OFF', 'w'],
+    CLIMB: () => ['AIRBORNE', 'w'],
+    CRUISE: () => [`CRUISE FL${FLY.st.route.level}`],
+    DESCENT: () => ['TOP OF DESCENT'],
+    APPROACH: () => [`APPROACH RWY ${FLY.st.route.arr}`],
+    DOWN: e => [`TOUCHDOWN ${e.fpm} FPM`, 'w'],
+    CLEAR: e => [`EXIT ${e.exit}, STAND ${e.stand}`],
+    SHUTDOWN: () => ['ENGINES OFF'],
+  },
+  take() {
+    for (const e of FLY.events.splice(0)) {
+      const f = this.SAY[e.k];
+      if (f) this.add(e.ms, ...f(e));
     }
   },
 };
+/* faster than time only high up, so that a take-off and a landing are seen as they are */
+function pace() {
+  const S = FLY.S;
+  return CFG.timeScale > 1 && ['CLIMB', 'CRUISE', 'DESCENT'].includes(S.phase) && S.ra > 10000 ? CFG.timeScale : 1;
+}
+function startFlight() {
+  const from = (URLQ.get('from') || 'UAAA').toUpperCase();
+  FLY = FLIGHT.create({
+    at: NAV.find(from) ? NAV.find(from).icao : 'UAAA',
+    ms: Date.now(),
+    seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
+  });
+  // ?to=UACC&ahead=900: the flight so many seconds on (tests, review sheets)
+  if (URLQ.has('to')) FLY.go(URLQ.get('to'));
+  if (URLQ.has('ahead')) for (let t = +URLQ.get('ahead'); t > 0; t--) FLY.step(1);
+  LOG.take();
+}
+/* the panel after the flight: the crew's settings, the lamps, the little shaking of the ground */
+function follow(dt) {
+  const S = FLY.S,
+    st = FLY.st;
+  FLY.st.auto = DESK.autoNext;
+  LOG.take();
+  S.near = st.togo < ROUTE.FINAL;
+  if (S.gs > 4 && S.ra === 0) {
+    // the joints of the concrete
+    const k = Math.min(1, S.gs / 90);
+    S.pitch += 0.16 * k * Math.sin(T * (7 + S.gs * 0.12)) * Math.sin(T * 1.7);
+    S.roll += 0.12 * k * Math.sin(T * (6 + S.gs * 0.1) + 1);
+  }
+  S.n1 = [S.n1[0], S.n1[1] * 1.003];
+  DESK.crew(S, dt);
+  const flying = S.ra > 0,
+    off = Math.abs(S.alt - S.level);
+  LAMPS.set('altalert', flying && S.phase === 'CLIMB' && off < 900 && off > 200 ? 0.85 : 0);
+  LAMPS.set('seatbelt', S.phase !== 'PARK' && S.alt < 10000 + st.ground ? 0.75 : 0);
+  LAMPS.set('landlt', (flying || S.phase === 'TAKEOFF' || S.phase === 'ROLLOUT') && S.ra < 10000 ? 0.75 : 0);
+  LAMPS.set('doors', S.phase === 'PARK' && (!st.to || st.wait > 8) ? 0.85 : 0);
+  LAMPS.set('fuellow', st.fuel < 2600 ? 0.85 : 0);
+  LAMPS.set('hyd', st.run[0] + st.run[1] === 0 ? 0.7 : 0);
+  LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
+  if (DESK.cduDirty) {
+    DESK.cduDirty = false;
+    DESK.lamps();
+    const n = CDU.ROWS;
+    CDU.draw({
+      title: 'FLIGHT LOG',
+      page: '1/' + Math.max(1, Math.ceil(LOG.lines.length / n)),
+      rows: LOG.lines.slice(-n),
+      pad: DESK.pad,
+      note: DESK.note,
+    });
+  }
+}
 
-/* the light of an hour, till the sun of the real place comes (stage 8) */
+/* the light: the sun as it stands where the aeroplane is, on its heading; ?hour=, ?rel= hold it (tests, sheets) */
 function lightNow() {
-  const d = new Date(),
-    h = CFG.hour === null ? d.getHours() + d.getMinutes() / 60 : CFG.hour,
-    el = -Math.cos(((h - 0.8) / 24) * TAU) * 52 + 8,
+  let el, rel;
+  if (CFG.hour === null) {
+    const s = SUN.at(FLY.st.ms, FLY.st.lat, FLY.st.lon);
+    el = s.el;
+    rel = wrap(s.az - FLY.st.hdg, 360);
+  } else {
+    el = -Math.cos(((CFG.hour - 0.8) / 24) * TAU) * 52 + 8;
     rel = URLQ.has('rel') ? +URLQ.get('rel') : 122;
+  }
   if (LIGHT.set({ el, rel })) dirty = DECK.still = true;
 }
 
@@ -350,8 +367,9 @@ function step(dt) {
   T += dt;
   HAND.step(dt);
   DESK.step(dt);
-  DEMO.step(dt);
-  PANEL.show(DEMO.S, DESK);
+  FLY.step(dt * pace());
+  follow(dt);
+  PANEL.show(FLY.S, DESK);
   KEYS.update(dt);
   KNOBS.update(dt);
   LAMPS.update(dt);
@@ -508,6 +526,7 @@ async function init() {
   SETTINGS.preload();
   try {
     await KIT.fonts();
+    startFlight();
     initRenderer();
     await renderer.init();
     KIT.init();
