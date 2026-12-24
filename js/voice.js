@@ -25,7 +25,7 @@ const VOICE = (() => {
   };
   const spelt = s => [...s.toLowerCase()].filter(c => c >= 'a' && c <= 'z').map(c => ALPHA[c.charCodeAt(0) - 97]);
 
-  /* `words`: the phrases one voice has: { phrase: { mid, end } }; `cities`: those recorded, a Set or nothing.
+  /* `words`: the phrases one voice has: { phrase: { mid, end } }; `cities`: those recorded, a Set (whatever has a `has`) or nothing.
      → [{ k: the piece, end: does it end a row, city: is it one }] and `odd`: what had to be spelt */
   function rows(text, call, words, cities = null) {
     const out = [],

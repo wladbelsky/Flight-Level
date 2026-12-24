@@ -1,4 +1,6 @@
 // The cockpit's sound (js/sound.js): when it may be heard, and that it follows the panel
+const fs = require('fs'),
+  path = require('path');
 const { test, expect } = require('./support/harness');
 const { ears } = require('./support/hear');
 
@@ -408,6 +410,63 @@ test('whatever is said on a flight is put together of what is recorded; only way
   expect(r.named).toEqual(['contact', 'paris', 'control']);
   expect(r.to).toEqual(['cleared to destination', 'via', 'golf', 'uniform', 'bravo', 'alpha', 'romeo.']);
   expect(r.closed).toBe(5);
+});
+
+test('a city is named once its file is here, and only the files of a flight are asked for', async ({ wp, page }) => {
+  const asked = [];
+  page.on('request', q => q.url().includes('/cities/') && asked.push(q.url()));
+  await wp.boot({ query: 'q=low' });
+  await wp.eval(ears);
+  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
+  const r = await wp.eval(async () => {
+    const out = {},
+      L = ['atc', 'TANGENT 417, CONTACT PARIS CONTROL 134.575', 'LONDON CONTROL'],
+      names = l => l.list.filter(q => q.city).map(q => q.k);
+    await hear(1, () => {
+      if (out.first) return;
+      SOUND.voices();
+      out.first = names(SOUND.line(...L.slice(0, 2), true));
+      out.laid = names(SOUND.line(...L.slice(0, 2)));
+      out.us = names(SOUND.line('us', 'PARIS CONTROL, TANGENT 417'));
+    });
+    for (let i = 0; i < 100 && !DATA_VOICES.towns.paris; i++) await new Promise(f => setTimeout(f, 50));
+    await hear(1, () => {
+      if (out.then) return;
+      SOUND.voices();
+      const l = SOUND.line(...L.slice(0, 2), true);
+      out.then = names(l);
+      out.same = Math.abs(l.sec * 1000 + 300 - SOUND.lasts(...L)) < 1;
+      out.said = SOUND.talk(...L);
+      out.kept = [...SOUND.V.said.keys()].includes(DATA_VOICES.towns.paris);
+    });
+    return out;
+  });
+  expect(r).toEqual({ first: [], laid: ['paris'], us: [], then: ['paris'], same: true, said: true, kept: false });
+  expect(asked.length).toBe(1);
+});
+
+test('every city that is recorded is one the controllers can name, and lies in the file it is said to', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'q=low' });
+  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
+  const files = fs.readdirSync(path.join(__dirname, '..', 'js', 'data', 'cities'));
+  for (const f of files) await wp.page.addScriptTag({ path: 'js/data/cities/' + f });
+  const r = await wp.eval(() => {
+    const { cities, towns, atc } = DATA_VOICES,
+      keys = Object.keys(cities),
+      has = { has: k => k in cities },
+      bad = keys.filter(k => {
+        const q = VOICE.rows(`CONTACT ${k.toUpperCase()} CONTROL`, 'TANGENT 417', atc, has).row;
+        // (Lima and Quebec are words of the alphabet as well: those pieces do)
+        return !towns[k] || towns[k].length !== cities[k][1] || towns[k].length < 1200 || q[1].k !== k;
+      });
+    return { n: keys.length, same: Object.keys(towns).length, bad, files: new Set(keys.map(k => cities[k][0])).size };
+  });
+  expect(r.bad).toEqual([]);
+  expect(r.n).toBeGreaterThan(1000);
+  expect(r.same).toBe(r.n);
+  expect(r.files).toBe(files.length);
 });
 
 test('the recording is asked for with the first click, not before, and its loops have no seam', async ({

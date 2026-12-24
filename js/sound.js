@@ -67,16 +67,16 @@ const SOUND = {
   load() {
     if (this.asked) return;
     this.asked = true;
-    for (const [f, done] of [
-      ['cabin', () => this.records()],
-      ['calls', () => this.calls()],
-      ['voices', () => this.voices()],
-    ]) {
-      const s = document.createElement('script');
-      s.src = `js/data/${f}.js?v=${WATCH.V}`;
-      s.onload = () => this.ctx && done();
-      document.head.append(s);
-    }
+    this.fetch('cabin', () => this.records());
+    this.fetch('calls', () => this.calls());
+    this.fetch('voices', () => this.voices());
+  },
+  fetch(f, done, fail = null) {
+    const s = document.createElement('script');
+    s.src = `js/data/${f}.js?v=${WATCH.V}`;
+    s.onload = () => this.ctx && done && done();
+    s.onerror = fail;
+    document.head.append(s);
   },
   /* the loops, each going on for ever, how loud: `beds` */
   records() {
@@ -776,16 +776,32 @@ const SOUND = {
   },
   /* the piece itself, as it is wanted or else in the other tone */
   piece(role, q) {
+    if (q.city) return DATA_VOICES.towns[q.k];
     const p = DATA_VOICES[role][q.k];
     return p[q.end ? 'end' : 'mid'] || p.mid || p.end;
   },
-  /* a line, on the clock: null if it cannot be said */
-  line(who, text) {
+  /* The cities (the controllers' voice alone) lie some two dozen to a file, js/data/cities: asked for when a line that names one is laid
+     out, some seconds before it is heard. → is it here */
+  towns: new Set(),
+  city(k) {
+    if (Object.hasOwn(DATA_VOICES.towns, k)) return true;
+    const n = DATA_VOICES.cities[k][0];
+    if (!this.towns.has(n)) {
+      this.towns.add(n);
+      // (no connection: the next line that wants it asks again)
+      this.fetch('cities/' + n, null, () => this.towns.delete(n));
+    }
+    return false;
+  },
+  /* a line, on the clock: null if it cannot be said. `now`: with those cities alone that are here, the others are left out */
+  line(who, text, now = false) {
     if (!this.live || !this.set.talk || !this.V.set) return null;
     const role = { atc: 'atc', oth: 'atc', us: 'us', otr: 'us' }[who];
     if (!role) return null;
-    const { row } = VOICE.rows(text, CFG.call, DATA_VOICES[role]);
-    return { role, ...VOICE.timed(row, q => (this.piece(role, q).length * 1.5) / DATA_VOICES.rate) };
+    const has = k => Object.hasOwn(DATA_VOICES.cities, k) && (this.city(k) || !now),
+      { row } = VOICE.rows(text, CFG.call, DATA_VOICES[role], role === 'atc' ? { has } : null),
+      long = q => (q.city ? DATA_VOICES.cities[q.k][1] : this.piece(role, q).length);
+    return { role, ...VOICE.timed(row, q => (long(q) * 1.5) / DATA_VOICES.rate) };
   },
   /* how long a line takes, ms (0: it is not spoken): the controllers' talk is laid out by it (js/atc.js `put`) */
   lasts(who, text) {
@@ -797,7 +813,7 @@ const SOUND = {
   LATE: 25, // s: what would come later than that is left to the log
   /* → is it spoken */
   talk(who, text, station) {
-    const l = this.line(who, text);
+    const l = this.line(who, text, true);
     if (!l || !l.list.length) return false;
     const c = this.ctx,
       now = c.currentTime,
@@ -822,7 +838,8 @@ const SOUND = {
         const d = this.unpack(text);
         b = c.createBuffer(1, d.length, DATA_VOICES.rate);
         b.copyToChannel(d, 0);
-        this.V.said.set(text, b);
+        // (a city is seldom named twice)
+        if (!q.city) this.V.said.set(text, b);
       }
       const s = c.createBufferSource();
       s.buffer = b;
