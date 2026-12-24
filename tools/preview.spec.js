@@ -2,6 +2,7 @@
 const fs = require('fs'),
   path = require('path');
 const { test } = require('../tests/support/harness');
+const { ears } = require('../tests/support/hear');
 const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
 const DOCS = path.resolve(__dirname, '..', 'docs', 'screens');
@@ -193,4 +194,112 @@ test('cover', async ({ wp, page }) => {
     out = gif(all, W, W, Math.round(DT * 100));
   fs.writeFileSync(path.join(OUT, 'preview.gif'), out);
   console.log('preview.gif', out.length, 'bytes');
+});
+
+/* to listen to (review/<name>.wav): … -g "sound" ; a flight, and the airframe in a climb, a turn, rough air */
+for (const name of ['sound', 'sound-airframe'])
+  test(name, async ({ wp }) => {
+    await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&q=low' });
+    await wp.eval(ears);
+    // (the 737 under it, as a browser has it after the first click)
+    await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+    const b64 = await wp.eval(async name => {
+      const R = 24000,
+        S = () => FLY.S,
+        /* [seconds, from when on, what a hand does meanwhile { second: a key }] */
+        here = WEATHER.here,
+        rough = k => {
+          WEATHER.here = (...a) => ({ ...here(...a), rough: k });
+        },
+        FRAME = [
+          [40, () => S().ra > 6000],
+          [15, () => FLY.st.phase === 'CRUISE', {}, 0.3],
+          [20, () => true, {}, 0.55],
+          [20, () => true, {}, 0.95],
+        ],
+        FILM =
+          name !== 'sound'
+            ? FRAME
+            : [
+                [17, () => FLY.st.phase === 'PUSH' && S().n1[0] + S().n1[1] > 14],
+                [
+                  9,
+                  () => FLY.st.phase === 'TAXI' && S().gs > 13,
+                  { 2: 'fnRTE', 3.2: 'fnLOG', 4.6: 'kU', 5: 'kA', 5.4: 'DEL' },
+                ],
+                [54, () => FLY.st.phase === 'TAKEOFF'],
+                [5, () => S().ra > 0 && S().alt > 9950 + FLY.st.ground],
+                [6, () => S().phase === 'CLIMB' && S().level - S().alt < 930],
+                [7, () => FLY.st.phase === 'CRUISE' && FLY.st.togo < 300],
+                [24, () => FLY.st.phase === 'APPROACH' && S().lever === 0],
+                [34, () => S().ra > 0 && S().ra < 170 && FLY.st.phase === 'APPROACH'],
+              ],
+        total = FILM.reduce((s, f) => s + f[0], 0),
+        film = FILM.map(f => [...f]);
+      let left = 0,
+        now = null,
+        t0 = 0;
+      const b = await hear(
+        total,
+        t => {
+          if (!now || t - t0 >= left) {
+            now = film.shift() || now;
+            [left, t0] = [now[0], t];
+            if (now[3]) rough(now[3]);
+            // on to the next piece: unheard
+            SOUND.deaf = true;
+            for (let i = 0; i < 60000 && !now[1](); i++) {
+              FLY.step(0.1);
+              LOG.take();
+            }
+            step(0);
+            SOUND.deaf = false;
+            SOUND.was = null;
+          }
+          const keys = now[2] || {};
+          for (const s in keys)
+            if (t - t0 >= +s) {
+              HAND.press(keys[s]);
+              delete keys[s];
+            }
+          step(1 / 30);
+        },
+        { rate: R }
+      );
+      return wav(b);
+    }, name);
+    fs.writeFileSync(path.join(OUT, name + '.wav'), Buffer.from(b64, 'base64'));
+  });
+
+/* every creak of js/data/cabin.js, five seconds each, over the hum of the cruise (review/sound-creaks.wav) */
+test('sound-creaks', async ({ wp }) => {
+  await wp.boot({ query: 'q=low' });
+  await wp.eval(ears);
+  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+  const b64 = await wp.eval(async () => {
+    const n = DATA_CABIN.creaks.length;
+    let next = 0;
+    // (none but these)
+    SOUND.strain = () => 0;
+    return wav(
+      await hear(
+        n * 5 + 1,
+        t => {
+          panel({
+            n1: [86, 86.3],
+            ias: 200,
+            gs: 440,
+            ra: 30000,
+            alt: 35000,
+            gear: [0, 0, 0],
+            lever: 1,
+            phase: 'CRUISE',
+          });
+          if (next < n && t > 1 + next * 5) SOUND.creak(1, next++);
+        },
+        { rate: 24000 }
+      )
+    );
+  });
+  fs.writeFileSync(path.join(OUT, 'sound-creaks.wav'), Buffer.from(b64, 'base64'));
 });

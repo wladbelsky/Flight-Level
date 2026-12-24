@@ -42,6 +42,8 @@ const SAVE = {
   /* so many seconds nobody looked: flown at once */
   away(sec) {
     const go = Math.min(sec, CFG.maxAway * 3600);
+    // (hours in a moment: nothing of them is heard, and nothing that has changed meanwhile sounds afterwards)
+    SOUND.deaf = true;
     for (let t = go; t > 0; t -= 2) {
       const dt = Math.min(2, t);
       FLY.step(dt);
@@ -49,6 +51,8 @@ const SAVE = {
     }
     // the clock is the PC's again, whatever was not flown
     FLY.st.ms = Math.max(FLY.st.ms, Date.now());
+    SOUND.deaf = false;
+    SOUND.was = null;
     return go;
   },
 };

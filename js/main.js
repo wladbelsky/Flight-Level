@@ -370,7 +370,7 @@ const HAND = {
         const hit = DECK.find(CAM.through(e.clientX, e.clientY));
         e.preventDefault();
         // over a knob it turns it, anywhere else (and with Ctrl: a touchpad's pinch) it brings the panel nearer
-        if (hit && hit.kind === 'knob' && !e.ctrlKey) return void DESK.turn(hit.id, e.deltaY < 0 ? 1 : -1);
+        if (hit && hit.kind === 'knob' && !e.ctrlKey) return void this.act({ hit, d: e.deltaY < 0 ? 1 : -1 });
         CAM.zoom(CAM.k * Math.exp(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
         CAM.keep();
       },
@@ -384,19 +384,33 @@ const HAND = {
       if (!k) return;
       e.preventDefault();
       k.goal = 1;
-      setTimeout(() => (k.goal = 0), 90);
-      DESK.press(k.id);
+      setTimeout(() => {
+        k.goal = 0;
+        SOUND.key(false);
+      }, 90);
+      this.press(k.id);
     });
   },
   fingers: new Map(), // the pointers that are down in a browser: id → { x, y, x0, y0 }
   drag: false,
   tap: -1e9,
   act({ hit, d }) {
-    if (hit.kind === 'knob') DESK.turn(hit.id, d);
-    else DESK.press(hit.id);
+    if (hit.kind === 'knob') {
+      DESK.turn(hit.id, d);
+      SOUND.knob();
+    } else this.press(hit.id);
+  },
+  press(id) {
+    // (the gear lever sounds as it moves: js/sound.js)
+    if (id !== 'gear') SOUND.key();
+    DESK.press(id);
+    if (id === 'EXEC' && DESK.note) SOUND.no();
   },
   let() {
-    if (this.held && this.held.hit.kind === 'key') this.held.hit.it.goal = 0;
+    if (this.held && this.held.hit.kind === 'key') {
+      this.held.hit.it.goal = 0;
+      if (!this.held.wait && this.held.hit.id !== 'gear') SOUND.key(false);
+    }
     this.held = null;
   },
   /* a finger, two, or the mouse on an empty place move the picture; → do they */
@@ -438,6 +452,7 @@ const HAND = {
     while (h.t > this.AFTER + h.n * this.EVERY) {
       h.n++;
       for (let i = h.n > 60 ? 10 : h.n > 20 ? 3 : 1; i--;) DESK.turn(h.hit.id, h.d);
+      SOUND.knob();
     }
   },
 };
@@ -471,6 +486,7 @@ const LOG = {
   },
   add(l) {
     this.lines.push(l);
+    SOUND.radio(l.who);
     if (this.lines.length > this.MOST) this.lines.splice(0, 50);
     this.cut = null;
     if (DESK.page === 'LOG') DESK.cduDirty = true;
@@ -485,6 +501,7 @@ const LOG = {
           if (!SAVE.off) STORE.set('book', BOOK.st);
         }
       }
+      if (e.k === 'MINIMUMS') SOUND.minimums();
       ATIS.hear(e, FLY);
     }
     for (const l of ATIS.tick(FLY)) this.add(l);
@@ -726,6 +743,7 @@ function lightning(dt) {
     b.t = 0;
     b.side = Math.sin((NAV.bearing(FLY.st.lat, FLY.st.lon, s.lat, s.lon) - FLY.st.hdg) * DEG) < 0 ? -1 : 1;
     b.k = clamp(1.2 - s.nm / 45, 0.2, 1) * (0.5 + 0.5 * Math.random());
+    SOUND.thunder(b.k, s.nm, b.side);
   }
   const t = b.t,
     f = (at, len) => (t < at || t > at + len ? 0 : 1 - (t - at) / len),
@@ -833,6 +851,7 @@ function frame(ms) {
   if (gap > 0.3) SAVE.away(gap - dt);
   const t0 = performance.now();
   for (let t = dt; t > 1e-6; t -= 0.05) step(Math.min(0.05, t));
+  SOUND.tick(FLY.S, dt);
   // (on the low preset the sun moves in steps, so that the still layer is not drawn every frame of a turn)
   if (!CFG.low || T - SUNNY.at > 0.1 || T < SUNNY.at) {
     lightNow(T - SUNNY.at);
@@ -951,6 +970,7 @@ async function init() {
     step(0);
     HAND.init();
     SETTINGS.init();
+    SOUND.init();
     if (codeGiven && (await CARRY.offer(codeGiven))) return;
     addEventListener('resize', resize);
     addEventListener('pagehide', () => SAVE.put());

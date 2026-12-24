@@ -30,11 +30,42 @@ const SETTINGS = (() => {
     applyUserProperties({ [k]: { value: v } });
   }
 
+  /* the sound: no property, since Wallpaper Engine has none (js/sound.js) */
+  function sound(panel) {
+    for (const [k, text] of [
+      ['on', 'Sound'],
+      ['hum', 'Engines and air'],
+      ['deck', 'Clicks and signals'],
+      ['voice', 'Heights called out'],
+    ]) {
+      const row = document.createElement('label'),
+        name = document.createElement('span'),
+        el = document.createElement('input');
+      name.textContent = text;
+      el.id = 'sound-' + k;
+      if (typeof SOUND.DEF[k] === 'boolean') {
+        el.type = 'checkbox';
+        el.checked = SOUND.set[k];
+        el.onchange = () => {
+          SOUND.change(k, el.checked);
+          SOUND.unlock();
+        };
+      } else {
+        Object.assign(el, { type: 'range', min: 0, max: 100, step: 5 });
+        el.value = SOUND.set[k];
+        el.oninput = () => SOUND.change(k, +el.value);
+      }
+      row.append(name, el);
+      panel.append(row);
+    }
+  }
+
   function build(panel) {
     const rows = Object.entries(WE_PROPERTIES)
       .filter(([, d]) => d.type !== 'color')
       .sort((a, b) => a[1].order - b[1].order);
     panel.innerHTML = '<div class="h">Settings</div>';
+    if (SOUND.allowed) sound(panel);
     for (const [k, d] of rows) {
       const row = document.createElement('label'),
         name = document.createElement('span');

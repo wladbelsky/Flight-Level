@@ -28,6 +28,8 @@ or take the autopilot's knobs in your own hands.
   radio altitude, clock, engines, fuel, flaps, gear, lamps.
 - **A map** in four modes, from 640 miles down to the airfield: coasts, borders, terrain, airways, beacons, weather radar.
 - **A terminal** with pages for the route, its legs, the runways, a direct, the progress, the logbook, the settings.
+- **Sound, in a browser only**: the engines by their N1, the air, the wheels on the concrete, the gear, rain, creaks and blows in
+  rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
 
 ## Install
@@ -60,7 +62,7 @@ Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a brow
 | Load a save code | see below |
 
 In a browser the same settings are behind the gear at the bottom right; most are on the terminal's SETUP page as well.
-The address takes `?q=low|high`, `?from=UAAA&to=UACC` (a flight that is not kept), `?hour=1` (the light of an hour).
+The address takes `?q=low|high`, `?from=UAAA&to=UACC` (a flight that is not kept), `?hour=1` (the light of an hour), `?sound=0`.
 
 ## Saves
 The flight and the logbook are kept in the browser's storage. To carry them to another screen: SETUP, second leaf,

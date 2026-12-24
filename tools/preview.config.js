@@ -5,7 +5,7 @@ const base = require('../playwright.config.js');
 module.exports = {
   ...base,
   testDir: __dirname,
-  testMatch: /(preview|routes)\.spec\.js/,
+  testMatch: /(preview|routes|cabin)\.spec\.js/,
   fullyParallel: true,
   workers: 3,
   webServer: { ...base.webServer, cwd: path.resolve(__dirname, '..') },
