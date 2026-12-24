@@ -248,6 +248,64 @@ test('on the way in the heights are called out, each once, by a voice of this ma
   expect([r.far, r.off]).toEqual([[], []]);
 });
 
+test('the controllers speak only when that is switched on; a height goes before them', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  const r = await wp.eval(() => {
+    const said = [],
+      cut = [];
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        getVoices: () => ['David', 'Zira', 'Hazel'].map(name => ({ name, lang: 'en-US', localService: true })),
+        speak: u => said.push(u),
+        cancel: () => cut.push(said.length),
+      },
+    });
+    window.SpeechSynthesisUtterance = function (text) {
+      this.text = text;
+    };
+    SOUND.open(new OfflineAudioContext(2, 3200, 32000));
+    const talk = (who, text, on = 'ALMATY TOWER') => SOUND.talk(who, text, on),
+      out = { off: talk('atc', 'TANGENT 417, WIND 230') };
+    SOUND.set.atc = true;
+    out.on = talk('atc', 'TANGENT 417, WIND 230');
+    out.us = talk('us', 'CLEARED TO LAND 23R, 417');
+    out.crew = talk('crew', 'ONE THOUSAND, STABLE');
+    talk('atc', 'A');
+    talk('atc', 'B');
+    out.full = talk('atc', 'C');
+    out.texts = said.map(u => u.text);
+    out.voices = said.map(u => u.voice.name);
+    // a line that ends makes room; what a height has cut off does not count any more
+    said[0].onend();
+    out.room = SOUND.queue;
+    SOUND.speak('fifty');
+    out.cut = cut.length;
+    said[1].onend();
+    out.queue = SOUND.queue;
+    out.last = said.at(-1).text;
+    SOUND.set.atc = false;
+    return out;
+  });
+  expect(r).toMatchObject({
+    off: false,
+    on: true,
+    us: true,
+    crew: false,
+    full: false,
+    room: 3,
+    cut: 1,
+    queue: 0,
+    last: 'fifty',
+  });
+  expect(r.texts.slice(0, 2)).toEqual([
+    'tangent four one seven, wind two three zero',
+    'cleared to land two three right, four one seven',
+  ]);
+  expect(r.voices[1]).toBe('David');
+  expect(r.voices[0]).not.toBe('David');
+});
+
 test('the recording is asked for with the first click, not before, and its loops have no seam', async ({
   wp,
   page,

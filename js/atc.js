@@ -44,6 +44,72 @@ const ATC = (() => {
       .slice(0, Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('-'), 8))
       .replace(/([ -](DE|LA|DU|DES|MILITARY))+$/, '');
   }
+  const span = min => (min < 100 ? `${min} MINUTES` : `${Math.floor(min / 60)} H ${String(min % 60).padStart(2, '0')}`),
+    clock = ms => {
+      const d = new Date(ms);
+      return String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
+    };
+  /* A line of the log as it is spoken: figures one by one, letters by their names, no abbreviations; in small letters, or a
+     voice would spell the words */
+  const FIG = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'],
+    ALPHA =
+      'alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey x-ray yankee zulu'.split(
+        ' '
+      ),
+    SHORT = {
+      RWY: 'runway',
+      FL: 'flight level',
+      ILS: 'I L S',
+      QNH: 'Q N H',
+      VOR: 'V O R',
+      HF: 'H F',
+      NM: 'miles',
+      KT: 'knots',
+      FT: 'feet',
+      ST: 'saint',
+      'ST.': 'saint',
+    },
+    figures = s => [...s].map(c => FIG[+c]).join(' '),
+    spelt = s =>
+      [...s].map(c => (/\d/.test(c) ? FIG[+c] : /[A-Z]/.test(c) ? ALPHA[c.charCodeAt(0) - 65] : ' ')).join(' ');
+  const aloud = text =>
+    text
+      .split(/\s+/)
+      .map((w, i, all) => {
+        const [, core, tail] = /^(.*?)([,.:;?!]*)$/.exec(w),
+          end = tail ? tail[0].replace(/[:;]/, ',') : '';
+        let m;
+        // (St.: the point is the word's own)
+        if (w in SHORT) return SHORT[w];
+        const said = () => {
+          if (core in SHORT) return SHORT[core];
+          // a frequency: as many figures after the point as mean something
+          if ((m = /^(\d+)\.(\d+)$/.exec(core)))
+            return `${figures(m[1])} decimal ${figures(m[2].replace(/(\d)0+$/, '$1'))}`;
+          if ((m = /^(\d{1,2})([LRC])$/.exec(core)))
+            return `${figures(m[1])} ${{ L: 'left', R: 'right', C: 'center' }[m[2]]}`;
+          // a height in feet is said as a number
+          if (/^\d+00$/.test(core) && /^(FEET|FT)/.test(all[i + 1] || '')) {
+            const n = +core,
+              k = Math.floor(n / 1000),
+              h = (n % 1000) / 100;
+            return [k && figures(String(k)) + ' thousand', h && FIG[h] + ' hundred'].filter(Boolean).join(' ');
+          }
+          if (/^-?\d+$/.test(core)) return (core[0] === '-' ? 'minus ' : '') + figures(core.replace('-', ''));
+          // a taxiway, a point with a number in it, an airport's code
+          if (
+            /^[A-Z]$/.test(core) ||
+            /^(?=.*\d)[A-Z\d]+$/.test(core) ||
+            (/^[A-Z]{4}$/.test(core) && NAV.find(core) && NAV.find(core).icao === core)
+          )
+            return spelt(core);
+          return core.toLowerCase().replace(/[^a-z' -]/g, ' ');
+        };
+        return said().trim() + end;
+      })
+      .join(' ')
+      .replace(/ +/g, ' ')
+      .trim();
   const NAMES = { T: 'TOWER', G: 'GROUND', A: 'APPROACH', D: 'DEPARTURE', C: 'DELIVERY' };
   /* the frequency of a station: the airport's own, or one that is always the same for it */
   function freq(a, k) {
@@ -205,6 +271,14 @@ const ATC = (() => {
         for (const k of ['app', 'tower', '1000', 'wx']) delete st.done[k];
       },
       FLOWN: e => e.mark !== undefined && put(e.ms, 'note', `LANDING ${e.mark} OF 100: ${e.word}`),
+      TIMER: e => put(e.ms, 'crew', `${span(e.min)} FROM NOW: DOWN AT ${city(NAV.find(e.to))} AT ${clock(e.due)}`),
+      TIMEUP: e =>
+        put(
+          e.ms + 1,
+          'head',
+          `${span(e.min)} ARE UP${Math.abs(e.late) < 90 ? '' : `, ${Math.round(Math.abs(e.late) / 60)} MIN ${e.late > 0 ? 'LATE' : 'EARLY'}`}`
+        ),
+      TIMEOFF: e => put(e.ms, 'crew', 'THE TIME CHOSEN DOES NOT HOLD ANY MORE'),
       FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
       FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
       ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),
@@ -497,5 +571,5 @@ const ATC = (() => {
       },
     };
   }
-  return { create, city, freq };
+  return { create, city, freq, aloud };
 })();

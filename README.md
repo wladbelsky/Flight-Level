@@ -29,7 +29,8 @@ or take the autopilot's knobs in your own hands.
 - **A map** in four modes, from 640 miles down to the airfield: coasts, borders, terrain, airways, beacons, weather radar.
 - **A terminal** with pages for the route, its legs, the runways, a direct, the progress, the logbook, the settings.
 - **Sound, in a browser only**: the engines by their N1, the air, the wheels on the concrete, the gear, rain, creaks and blows in
-  rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings.
+  rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings, and a
+  trial: *Controllers speak*, with the voices your system has.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
 
 ## Install
@@ -41,6 +42,8 @@ or take the autopilot's knobs in your own hands.
 Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a browser the keyboard and the wheel work too.
 
 - **Fly somewhere**: the code on the keys (`UACC`), then `EXEC` — on the stand, while taxiing or in the air.
+- **Use it as a timer**: type minutes instead of a code (`45`, or `1.30` for an hour and a half), `EXEC`, and it chooses a flight that
+  touches down in that minute, from 25 minutes to 10 hours. The terminal's lowest line and the clock's small window count down.
 - **A knob** turns by a click on its right or left half; held, it runs.
 - **Steer yourself**: turn HDG, ALT, V/S or SPD, then press the button beside it. `LNAV` and `VNAV` give it back; so does time, low
   ground or little fuel. `FL CH` on the approach goes round.

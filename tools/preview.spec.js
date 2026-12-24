@@ -68,6 +68,34 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* a flight as a timer: typed, just ordered, under way, over */
+  {
+    name: 'timer-typed',
+    query: 'from=EGLL&seed=4&hour=13&rel=114',
+    set: "for (const k of ['k4', 'k5']) HAND.press(k)",
+  },
+  {
+    name: 'timer-start',
+    query: 'from=EGLL&seed=4&hour=13&rel=114',
+    set: "for (const k of ['k4', 'k5', 'EXEC']) HAND.press(k)",
+    sim: 14,
+  },
+  {
+    name: 'timer-air',
+    query: 'from=EGLL&seed=4&hour=17.6&rel=112',
+    before: 'FLY.timer(45)',
+    until: "FLY.st.phase === 'CRUISE'",
+    set: "DESK.press('fnPROG')",
+    nd: 4,
+    sim: 9,
+  },
+  {
+    name: 'timer-up',
+    query: 'from=EGLL&seed=4&hour=1',
+    before: 'FLY.timer(45)',
+    until: "FLY.st.phase === 'ROLLOUT' && FLY.st.t > 9",
+    sim: 6,
+  },
   /* the breakers beside the panel, on a wide screen by day and at night */
   { name: 'wide-breakers', query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600', w: 2560, h: 1080 },
   { name: 'wide-night', query: 'from=EGLL&to=LIRF&seed=4&hour=1&ahead=2600', w: 2560, h: 1080 },
@@ -331,3 +359,27 @@ test('sound-creaks', async ({ wp }) => {
   });
   fs.writeFileSync(path.join(OUT, 'sound-creaks.wav'), Buffer.from(b64, 'base64'));
 });
+
+/* the start screen, wide and upright: … -g splash */
+for (const [name, width, height] of [
+  ['splash', 1920, 1080],
+  ['splash-phone', 390, 844],
+])
+  test(name, async ({ wp, page }) => {
+    await page.setViewportSize({ width, height });
+    await wp.boot({ query: 'q=low' });
+    await page.evaluate(() => {
+      const s = document.getElementById('splash');
+      s.hidden = false;
+      s.classList.remove('off');
+      s.style.cssText = 'transition:none';
+      s.querySelector('.s').textContent = `CHARTS · ${NAV.airports.length} AIRPORTS`;
+      document.getElementById('gear').hidden = true;
+      // (the ray some way past north, as at three quarters of its round)
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = (a.effect.getTiming().delay || 0) + 4500 * 1.93 - (a.effect.getTiming().delay || 0);
+      }
+    });
+    await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 60000 });
+  });

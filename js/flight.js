@@ -46,6 +46,8 @@ const FLIGHT = (() => {
     return g + 50 * LEVEL + (d - d1 - LEVEL) * 325;
   }
 
+  /* a flight as a timer: minutes, the least and the most */
+  const SPANS = { SHORT: 25, LONG: 600 };
   /* the miles before the threshold at which that profile comes to a height */
   function topOf(ft, e) {
     const cap = e + OVER + GLIDE * ROUTE.GLIDE,
@@ -90,6 +92,7 @@ const FLIGHT = (() => {
       often: o.often || 'never', // how often something happens (js/events.js)
       fate: [], // what will, on this flight
       bad: [], // the faults there are now: { k, left (s), i }
+      due: null, // ms: a flight that is to touch down then (`timer`)
       had: [], // what has happened, for the logbook
       miss: 0, // landings broken off here
     };
@@ -141,14 +144,24 @@ const FLIGHT = (() => {
       return h ? Math.min(down, st.togo - (P[P.length - 1].nm - P[h.a - 1].nm)) : down;
     }
     function packed(dt) {
-      const most = st.pack || 1,
+      const most = st.due ? st.aim || 1 : st.pack || 1,
         k = st.k || 1;
+      // (a flight that is to land in its minute: what is still amiss is made good a little at a time, where nobody sees it)
+      if (
+        st.due &&
+        !st.miss &&
+        !st.ap &&
+        (st.phase === 'CLIMB' || (['DESCENT', 'APPROACH'].includes(st.phase) && st.togo > FINE))
+      )
+        return k + (hold(st.trim || 1, 0.8, 1.6) - k) * Math.min(1, dt / 8);
+      if (st.due && st.phase === 'CRUISE' && most <= 1 && !st.ap)
+        return k + (hold(st.trim || 1, 0.8, 1) - k) * Math.min(1, dt / 8);
       if (st.phase !== 'CRUISE' || most <= 1 || st.miss || (st.ap && (st.ap.hdg !== null || st.ap.vert))) return 1;
       const room = 1 + Math.max(0, cruiseLeft() - 5) / SWELL;
       return Math.max(1, Math.min(most, room, k + (0.04 + k * 0.09) * dt));
     }
     /* so many miles from here: how long, hours. The climb, the cruise (made shorter), the way down at the speeds usual there */
-    function lasts(nm) {
+    function lasts(nm, by = st.due ? st.aim || 1 : st.pack || 1) {
       const top = st.route.level * 100,
         air = S.ra > 0,
         climbing = !air || st.phase === 'CLIMB',
@@ -156,7 +169,7 @@ const FLIGHT = (() => {
         V = climbing
           ? AIR.tas(Math.min(AIR.ias(0.8, top), top < 10000 ? 250 : 300), top) + (air ? st.gs - st.tas : 0)
           : Math.max(120, st.gs),
-        most = st.miss ? 1 : st.pack || 1,
+        most = st.miss ? 1 : by,
         left = high(),
         up = climbing ? Math.min(nm, (Math.max(0, top - st.alt) / 1900 / 60) * V * 0.8) : 0,
         end = cruising ? cruiseLeft() : 0,
@@ -167,10 +180,13 @@ const FLIGHT = (() => {
       let a = Math.max(0, left - up - level);
       const b = Math.max(0, left - nm);
       for (const [d, kt] of [
-        [70, 400],
-        [28, 290],
-        [12, 215],
-        [0, 150],
+        // (measured over forty flights: at most some twenty seconds off in the middle)
+        [90, 470],
+        [70, 404],
+        [50, 365],
+        [20, 308],
+        [13, 205],
+        [0, 138],
       ])
         if (a > Math.max(b, d)) {
           t += (a - Math.max(b, d)) / Math.min(kt, Math.max(V, 150));
@@ -179,6 +195,112 @@ const FLIGHT = (() => {
       return t;
     }
 
+    /* ---------- a flight as a timer (the user, 2026-12-24) ---------- */
+    /* `st.due`: the minute (ms) in which the wheels are to touch; null: no such flight. `st.aim`: how many times shorter the way
+       at cruise is made for that, reckoned anew every few seconds, so that wind, a storm flown round or a long taxi are made up
+       for; `st.trim`: the same in small for the climb and the descent */
+    const FINE = 13, // nm before the runway from where all is as it is
+      GROUND = 8.2 / 60, // h from the push back to the wheels' leaving the ground
+      { SHORT, LONG } = SPANS;
+    /* minutes that can be saved of so many miles by `st.trim` */
+    const quick = nm => (lasts(nm, 60) * 60 - 5.7) * (1 - 1 / 1.38);
+    /* a time that fits: chosen by the miles so that there is something to give and to take */
+    function timer(min) {
+      if (!(min >= SHORT)) return `AT LEAST ${SHORT} MINUTES`;
+      if (min > LONG) return `AT MOST ${LONG / 60} HOURS`;
+      const was = { due: st.due, mins: st.mins },
+        set = () => {
+          st.due = st.ms + min * 60e3;
+          st.mins = min;
+          st.aim = st.trim = 1;
+          st.fate = [];
+        };
+      if (AIRBORNE.includes(st.phase)) {
+        if (st.phase === 'DESCENT') return 'TOO LATE FOR THAT';
+        const least = Math.ceil(lasts(high(), 60) * 60 - quick(high()) + 1),
+          most = Math.floor(lasts(high(), 1) * 60 * 1.08);
+        if (min < least) return `AT LEAST ${least} MINUTES`;
+        if (min > most) return `AT MOST ${most} MINUTES`;
+        set();
+        say('TIMER', { min, to: st.to, due: st.due });
+        return '';
+      }
+      if (st.phase !== 'PARK') return 'WAIT FOR THE TAKE-OFF';
+      const nm = min < 60 ? 95 + (min - 25) * 8.6 : 400 + (min - 60) * 8.3,
+        r = stream(st.seed * 977 + (st.trip + 1) * 389 + min),
+        { trip } = st,
+        said = events.length,
+        tried = new Set(),
+        /* minutes from now to the touchdown, the way at cruise made shorter `by` */
+        takes = by => (GROUND + lasts(st.route.nm, by)) * 60 + st.wait / 60,
+        /* at the quickest: the climb and the descent hurried as well, but for the last miles */
+        least = () => takes(60) - quick(st.route.nm);
+      let best = null,
+        why = 'NO AIRPORT THAT FAR';
+      const attempt = b => {
+        st.trip = trip;
+        events.length = said;
+        st.to = null;
+        set();
+        return plan(b);
+      };
+      // (a short flight: any airfield near by will do, whether airliners call there or not)
+      const near =
+        min < 50 ? NAV.nearAirports(A().lat, A().lon, nm * 1.25).filter(([, d]) => d > 42 && d > nm * 0.4) : [];
+      for (let i = 0; i < 18; i++) {
+        const wide = 0.12 + i * 0.04,
+          b = near.length
+            ? NAV.airports[near.splice(Math.floor(r() * near.length), 1)[0][0]]
+            : ROUTE.pickNext(A(), r, new Set(st.seen), [nm * (1 - wide * 0.7), nm * (1 + wide)]);
+        if (tried.has(b)) continue;
+        tried.add(b);
+        const no = attempt(b);
+        if (no) continue;
+        // there in time at the quickest, with something in hand; and not far too early at the slowest
+        const miss = Math.max(0, least() + 0.8 - min) * 3 + Math.max(0, min - takes(1) * 1.1);
+        if (!best || miss < best.miss) best = { b, miss };
+        if (!miss) break;
+      }
+      // (some minutes too early is no harm: it waits on the stand; too late is)
+      if (best && best.miss < 40) why = attempt(best.b);
+      if (!why && least() > min + 0.5) why = `AT LEAST ${Math.ceil(least())} MINUTES FROM HERE`;
+      if (why) {
+        events.length = said;
+        Object.assign(st, was, { to: null, route: null, trip, fate: [] });
+        return why;
+      }
+      st.back = st.goal = st.tried = st.then = null;
+      // (told first of all, before the clearance)
+      events.splice(said, 0, { k: 'TIMER', ms: st.ms, min, to: st.to, due: st.due });
+      return '';
+    }
+    /* what is left till then, against what the way takes */
+    let aimed = 0;
+    function aim() {
+      if (Math.abs(st.ms - aimed) < 3000) return;
+      aimed = st.ms;
+      if (st.miss) return void late();
+      const left = (st.due - st.ms) / 3600e3,
+        nm = high();
+      let lo = 1,
+        hi = 60;
+      if (['CLIMB', 'CRUISE'].includes(st.phase) && lasts(nm, 1) > left)
+        for (let i = 0; i < 18; i++) {
+          const m = Math.sqrt(lo * hi);
+          if (lasts(nm, m) > left) lo = m;
+          else hi = m;
+        }
+      else hi = 1;
+      st.aim = hi;
+      // (all but the last miles can be trimmed)
+      const fixed = lasts(Math.min(nm, 1e9), st.aim) - lasts(Math.max(0, nm - FINE), st.aim);
+      st.trim = hold((lasts(nm, st.aim) - fixed) / Math.max(0.01, left - fixed), 0.7, 1.7);
+    }
+    function late() {
+      if (!st.due) return;
+      st.due = null;
+      say('TIMEOFF');
+    }
     /* the stand it is parked at: its place */
     function park() {
       const g = TAXI.field(A()),
@@ -216,6 +338,8 @@ const FLIGHT = (() => {
       const b = apt(code);
       if (!b) return 'NOT IN DATA BASE';
       if (st.to === b.icao) return 'ALREADY GOING THERE';
+      // (another airport: the time chosen before does not hold for it)
+      if (st.due && st.phase !== 'APPROACH') late();
       if (AIRBORNE.includes(st.phase)) {
         const why = reroute(b);
         if (!why) st.back = st.goal = null;
@@ -273,7 +397,8 @@ const FLIGHT = (() => {
         if (o.quick) st.fuel = st.load;
         st.wait = o.quick ? Math.min(st.wait, 1) : Math.max(25, need / st.pump + 12);
         if (need > 100) say('FUEL', { kg: st.load });
-        st.fate = EVENTS.plan(stream(st.seed * 6151 + st.trip * 3571), st.often, r.nm);
+        // (nothing happens on a flight that is to be in time)
+        st.fate = st.due ? [] : EVENTS.plan(stream(st.seed * 6151 + st.trip * 3571), st.often, r.nm);
         st.bad = [];
         st.had = [];
         st.miss = 0;
@@ -739,6 +864,7 @@ const FLIGHT = (() => {
     }
     function divert(why, lat = st.lat, lon = st.lon) {
       const goal = st.to;
+      late();
       for (const a of others(lat, lon).slice(0, 14)) {
         if (reroute(a, null, '')) continue;
         st.ap = null;
@@ -966,7 +1092,7 @@ const FLIGHT = (() => {
       const nm = (st.gs * dt) / 3600,
         more = nm * ((st.k || 1) - 1);
       [st.lat, st.lon] = NAV.onward(st.lat, st.lon, st.track, nm);
-      if (more > 0) {
+      if (more !== 0) {
         // the miles that are left out: along the route's line, and nearer to it
         const a = st.route.pts[st.leg - 1],
           b = st.route.pts[st.leg],
@@ -977,7 +1103,7 @@ const FLIGHT = (() => {
             NAV.bearing(a.lat, a.lon, b.lat, b.lon),
             Math.max(0, Math.min(al + more, b.nm - a.nm))
           ),
-          off = x * Math.exp(-more / 6),
+          off = x * Math.exp(-Math.max(0, more) / 6),
           along = NAV.bearing(la, lo, b.lat, b.lon);
         [st.lat, st.lon] =
           Math.abs(off) > 0.01 && b.nm - a.nm - al - more > 0.5
@@ -1011,6 +1137,8 @@ const FLIGHT = (() => {
           st.n1[i] = PLANE.IDLE.ground * st.run[i];
         }
         if (st.wait > 0 || (st.to && st.load > st.fuel)) return;
+        // (it would be there too early: it waits here)
+        if (st.due && st.to && st.ms + (GROUND + lasts(st.route.nm, 1) * 0.97) * 3600e3 < st.due) return;
         if (!st.to && st.then) {
           const to = st.then,
             why = plan(apt(to));
@@ -1259,8 +1387,16 @@ const FLIGHT = (() => {
             off: Math.round(st.xtk * NM),
             kt: Math.round(S.ias),
           };
-          if (st.flown) st.flown.on = st.ms;
+          // (a flight begun before there was a logbook: about as long as its way takes)
+          if (!st.flown || !st.flown.off) {
+            const off = st.ms - (st.route.nm / 430 + 0.2) * 3600e3;
+            st.flown = { t0: off - 9 * 60e3, off, fuel: st.fuel + PLANE.fuelFor(st.route.nm) * 0.8, nm: st.route.nm };
+          }
+          st.flown.on = st.ms;
           say('DOWN', { ...st.land });
+          if (st.due) say('TIMEUP', { min: st.mins, late: Math.round((st.ms - st.due) / 1000) });
+          st.rang = st.due ? st.ms : 0;
+          st.due = null;
           st.vs = 0;
           st.s = 0;
           st.stop = 0;
@@ -1281,6 +1417,7 @@ const FLIGHT = (() => {
         if (b.s >= w.clear) {
           st.flapSet = 0;
           say('CLEAR', { exit: w.exit.name, via: w.via, stand: w.stand.name });
+          booked();
           phase('TAXIIN');
         }
         st.gs = st.tas;
@@ -1320,23 +1457,7 @@ const FLIGHT = (() => {
           st.n1[i] = PLANE.IDLE.ground * st.run[i];
         }
         if (st.t > 34) {
-          const w = st.flown,
-            L = st.land;
-          if (w && w.off && w.on)
-            say('FLOWN', {
-              ...w,
-              t1: st.ms,
-              from: st.route.from,
-              to: st.to,
-              goal: st.goal || '',
-              fuel: w.fuel - st.fuel,
-              fpm: L.fpm,
-              u: L.u,
-              off0: L.off,
-              kt: L.kt,
-              had: [...st.had],
-            });
-          st.flown = null;
+          booked();
           st.goal = null;
           st.fate = [];
           st.bad = [];
@@ -1351,6 +1472,27 @@ const FLIGHT = (() => {
         }
       },
     };
+    /* The flight told for the logbook: as soon as the runway is left (the user, 2026-12-24, looked right after a landing and found
+       the book empty: it was written only on the stand) */
+    function booked() {
+      const w = st.flown,
+        L = st.land;
+      if (w && w.off && w.on && L)
+        say('FLOWN', {
+          ...w,
+          t1: st.ms,
+          from: st.route.from,
+          to: st.to,
+          goal: st.goal || '',
+          fuel: w.fuel - st.fuel,
+          fpm: L.fpm,
+          u: L.u,
+          off0: L.off,
+          kt: L.kt,
+          had: [...st.had],
+        });
+      st.flown = null;
+    }
     /* metres from the departure threshold where it stands lined up */
     function startU() {
       const e = ends().dep;
@@ -1516,13 +1658,14 @@ const FLIGHT = (() => {
       }
       if (st.ap) guard(dt);
       if (st.bad.length) faults(dt);
+      if (st.due && (S.ra > 0 || st.phase === 'CLIMB')) aim();
       st.k = packed(dt);
       DO[st.phase](dt);
       const weak = amiss('HYD') ? 0.45 : 1;
       st.flap = near(st.flap, st.flapSet, (st.flap < 5 ? 0.55 : 1.0) * weak * dt);
       st.gear = near(st.gear, st.gearSet, (weak * dt) / 11);
       show();
-      st.fuel = Math.max(0, st.fuel - ((S.ff[0] + S.ff[1]) / 3600) * dt * (st.phase === 'CRUISE' ? st.k : 1));
+      st.fuel = Math.max(0, st.fuel - ((S.ff[0] + S.ff[1]) / 3600) * dt * Math.max(1, st.k || 1));
     }
     /* how long a step may be: short where things happen quickly */
     const fine = () =>
@@ -1573,6 +1716,7 @@ const FLIGHT = (() => {
       marks,
       step,
       go,
+      timer,
       direct,
       land,
       legs,
@@ -1588,5 +1732,5 @@ const FLIGHT = (() => {
       },
     };
   }
-  return { create, profile };
+  return { create, profile, ...SPANS };
 })();

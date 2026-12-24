@@ -222,8 +222,9 @@ const DESK = {
     } else {
       const s = this.pad.trim();
       if (!s) return;
-      const p = this.page === 'DIR' || this.page === 'LEGS' ? FLY.legs().find(p => p.name === s) : null;
-      why = p ? FLY.direct(p.i) : FLY.go(s);
+      const min = this.minutes(s),
+        p = this.page === 'DIR' || this.page === 'LEGS' ? FLY.legs().find(p => p.name === s) : null;
+      why = p ? FLY.direct(p.i) : min !== null ? FLY.timer(min) : FLY.go(s);
       this.pad = '';
     }
     this.note = why || '';
@@ -232,6 +233,21 @@ const DESK = {
       this.page = 'LOG';
       this.leaf = 0;
     }
+  },
+  /* a number is no airport: so many minutes, or hours.minutes, till the landing (js/flight.js `timer`); else null */
+  minutes(s) {
+    const t = /^(\d{1,3})$|^(\d{1,2})\.([0-5]\d)$/.exec(s.trim());
+    return t ? (t[1] ? +t[1] : 60 * t[2] + +t[3]) : null;
+  },
+  /* what the number being typed will do, said beside it before EXEC is pressed (the user, 2026-12-24: so the timer is found) */
+  hint() {
+    const min = this.pend || !['PARK', 'CLIMB', 'CRUISE'].includes(FLY.st.phase) ? null : this.minutes(this.pad);
+    if (min === null) return null;
+    if (min < FLIGHT.SHORT) return [`AT LEAST ${FLIGHT.SHORT} MIN`, 'a'];
+    if (min > FLIGHT.LONG) return [`AT MOST ${FLIGHT.LONG / 60} H`, 'a'];
+    const h = Math.floor(min / 60),
+      m = min % 60;
+    return [`LAND IN ${h ? h + ' H' + (m ? ' ' : '') : ''}${m ? m + ' MIN' : ''} ?`, 'c'];
   },
   PAD: 22, // the most that is typed
   type(c) {

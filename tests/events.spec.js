@@ -341,6 +341,37 @@ test('kept in the middle of it all and taken up again, the flight ends the same 
   }
 });
 
+test('flights from before there was a logbook are written into it from the airports seen, once', () => {
+  const B = LOGBOOK.create(null),
+    way = () => 1000;
+  expect(B.past([], way)).toBe(false);
+  expect(B.past(['UAAA', 'ULLI', 'EDDF', 'LEMD'], way)).toBe(true);
+  expect(B.st).toMatchObject({ n: 4, bare: 4, nm: 3000 });
+  expect(B.st.sec / 3600).toBeGreaterThan(6);
+  expect(B.past(['UAAA', 'ULLI'], way)).toBe(false);
+  // those without a mark do not count for the mean
+  expect(B.mean()).toBe(0);
+  const t = 1e12;
+  B.add({
+    from: 'LEMD',
+    to: 'UACC',
+    goal: '',
+    t0: t,
+    off: t + 1,
+    on: t + 36e5,
+    t1: t + 4e6,
+    nm: 400,
+    fuel: 6000,
+    fpm: -140,
+    u: 440,
+    off0: 1,
+    kt: 131,
+    had: [],
+  });
+  expect(B.st.n).toBe(5);
+  expect(B.mean()).toBe(B.st.list[0].mark);
+});
+
 test('the logbook: sums, the best landing, and nothing broken is believed', () => {
   const e = (from, to, h, more = {}) => ({
     from,

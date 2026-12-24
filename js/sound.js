@@ -14,7 +14,7 @@
    A browser lets a page sound only after a click: till then there is no audio context at all. A hidden page is silent.
    `open(ctx)` builds it all on any context, an offline one as well: so the tests and the sound sheet hear it. */
 const SOUND = {
-  DEF: { on: true, hum: 55, deck: 65, voice: true }, // engines and air; clicks and signals: %; the heights called out
+  DEF: { on: true, hum: 55, deck: 65, voice: true, atc: false }, // engines and air; clicks and signals: %; the heights called out; the controllers speak
   set: {},
   ctx: null,
   was: null, // the panel a moment ago; null: only looked at, nothing sounds
@@ -41,7 +41,7 @@ const SOUND = {
     this.set[k] = v;
     STORE.set('sound', this.set);
     if (this.ctx) this.volume();
-    if (!this.set.on || !this.set.voice) this.hush();
+    if (!this.set.on || !this.set.voice || (k === 'atc' && !v)) this.hush();
     this.wake();
   },
   unlock() {
@@ -155,6 +155,7 @@ const SOUND = {
     V.lorry = this.tone([0, 1, 0.7, 0.2, 0.35, 0.1, 0.12], { cut: 360, f: 49, pan: 0.5 });
     V.flow = this.bed('pink', { type: 'bandpass', f: 520, q: 0.9, pan: 0.45, at: 3.7 });
     V.gurgle = this.bed('brown', { type: 'bandpass', f: 190, q: 2.2, pan: 0.35, at: 1.9 });
+    V.hiss = this.bed('white', { type: 'bandpass', f: 1900, q: 0.8, at: 2.6 });
     V.flaps = this.tone([0, 1, 0.3, 0.3], { cut: 900, f: 235, pan: 0.2 });
   },
   volume(now) {
@@ -613,6 +614,17 @@ const SOUND = {
   chord() {
     for (const f of [523, 659, 784]) this.ping({ f, len: 0.35, hold: 0.75, g: 0.055, rise: 0.02 });
   },
+  /* the time that was chosen is over (a flight as a timer) */
+  ring() {
+    if (!this.live) return;
+    for (let i = 0; i < 3; i++)
+      for (const [f, at] of [
+        [784, 0],
+        [1046, 0.18],
+        [1318, 0.36],
+      ])
+        this.ping({ f, at: 1.2 + i * 1.3 + at, len: 0.9, g: 0.09 });
+  },
   beeps() {
     for (let i = 0; i < 4; i++) this.ping({ f: 880, at: i * 0.24, hold: 0.09, len: 0.04, g: 0.07, type: 'triangle' });
   },
@@ -689,11 +701,55 @@ const SOUND = {
     u.rate = 1.25;
     u.pitch = 0.8;
     u.volume = Math.min(1, this.set.deck / 70);
-    // (a height that has not been said yet is out of date)
-    if (speechSynthesis.pending) speechSynthesis.cancel();
+    // (a height that has not been said yet is out of date; and a height goes before whatever a controller is saying)
+    if (speechSynthesis.pending || this.queue) this.hush();
     speechSynthesis.speak(u);
   },
+  /* A trial (the user, 2026-12-24): the controllers and our answers spoken, off till it is switched on. Each station has a voice of
+     its own as far as the machine has several, ours is another; a hiss lies under it as long as somebody holds his button.
+     → is it spoken */
+  queue: 0, // how many lines wait or are being said
+  talk(who, text, station) {
+    if (!this.live || !this.set.atc || (who !== 'atc' && who !== 'us')) return false;
+    const ours = this.mouth();
+    // (more than can be said: the log has it)
+    if (!ours || this.queue > 3) return false;
+    const all = speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang)),
+      others = all.filter(v => v.name !== ours.name),
+      h = [...(station || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7),
+      atc = who === 'atc',
+      v = atc && others.length ? others[h % others.length] : ours,
+      u = new SpeechSynthesisUtterance(ATC.aloud(text));
+    u.voice = v;
+    u.lang = v.lang;
+    u.rate = atc ? 1.12 + (h % 5) * 0.03 : 1.2;
+    u.pitch = atc ? 0.85 + ((h >> 4) % 5) * 0.09 : 0.75;
+    u.volume = Math.min(1, this.set.deck / 85);
+    const round = this.round,
+      done = () => {
+        if (round !== this.round) return;
+        this.queue = Math.max(0, this.queue - 1);
+        this.hiss(0);
+        if (this.live) this.puff({ f: 1700, q: 1.2, len: 0.045, g: 0.3 });
+      };
+    u.onstart = () => {
+      if (round !== this.round || !this.live) return;
+      this.puff({ f: 1900, q: 0.9, hold: 0.05, len: 0.05, g: 0.24 });
+      this.hiss(atc ? 0.05 : 0.018);
+    };
+    u.onend = u.onerror = done;
+    this.queue++;
+    speechSynthesis.speak(u);
+    return true;
+  },
+  hiss(g) {
+    if (this.ctx && this.V.hiss) this.V.hiss.g.setTargetAtTime(g, this.ctx.currentTime, 0.02);
+  },
+  round: 0,
   hush() {
+    this.round++;
+    this.queue = 0;
+    this.hiss(0);
     if (window.speechSynthesis) speechSynthesis.cancel();
   },
   minimums() {

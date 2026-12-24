@@ -28,6 +28,15 @@ push only on the user's word.
 10. **Release** — done (accepted 2026-12-24): no more pauses (below, "What made it stand still"), the save code, README with pictures, cover, tests of steadiness. Left to the user: Wallpaper Engine itself, the RTX 5080, a telephone, publishing.
 11. **Sound in a browser** — done (accepted 2026-12-24, by ear): `js/sound.js`, a real 737 under what is synthesised. The user, 2026-12-24: open recordings, creaks and blows, the heights called out.
 
+Second plan (the user, 2026-12-24, out of eight ideas; the rest — a map of all flights, goals in the logbook, outside light at night, another
+aeroplane — are not chosen):
+
+12. **A flight as a timer** — done (accepted 2026-12-24): so many minutes typed instead of an airport, it lands in that minute. With it a start screen
+    like a radar's (the user: seen from near, its middle in the lower right corner; `#splash`, CSS alone: only transforms and opacity move, the page is busy meanwhile).
+13. **Other aeroplanes**: on the map as TCAS shows them, their talk with the controllers in the log.
+14. **Breakers that work**: pressed, one springs out and its system is dead; now and then one trips by itself.
+15. **Checklists** gone through by the crew before start, take-off and landing.
+
 ## Layout (the sketch the user approved)
 Autopilot strip on top · left: speed, attitude, altitude over turn, compass, vertical speed · right: the map · below:
 engines (N1, EGT) and gear on the left, the terminal's log in the middle, its keys on the right.
@@ -76,7 +85,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=37`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=46`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -159,6 +168,13 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - **At cruise nothing stands quite still** (the user, 2026-12-24): js/main.js `sway`, only shown, each hand's movement following from another's;
   the light does not follow it on the low preset (it would draw the still layer).
 
+## A flight as a timer (stage 12)
+- `FLY.timer(min)`: chooses an airport by reckoning (`least`, `takes`), so that there is something to give and to take; `st.due` the minute. `aim()` every
+  3 s: `st.aim` how many times shorter the cruise is, `st.trim` 0.8 … 1.6 for climb and descent till 13 nm out (`FINE`). Too early: it waits on the stand.
+  Nothing happens on such a flight (`st.fate`). A go-around, another airport end it (`late`, TIMEOFF).
+- Measured, 133 flights of 25 – 60 minutes: half within 21 s, nine of ten within a minute, worst 2 minutes; a tenth refused with "AT LEAST … MINUTES FROM HERE".
+- `lasts` has truer speeds on the way down since: all arrival times gained by it.
+
 ## What happens now and then
 - Dice are thrown on the stand (`st.fate`), at most one fault and one trouble on arrival a flight: `usual` about every third
   flight, `rare` every tenth, `often` two of three. `luck()` lets each come in its place; `st.bad` are the faults there are
@@ -185,6 +201,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The tanks being filled (the user, 2026-12-24): `fuelling`, `hose`: a car's nozzle played slower, a pump under it, as long as `st.load > st.fuel`.
 - The recordings came through the user's other PC (branch `sounds-freesound` of the repository, not for `main`); Freesound cannot be reached here.
 - The heights are spoken by a voice of the machine itself (`mouth`: only `localService`, another would send the words away).
+- **The controllers speak** (a trial, the user, 2026-12-24; off till switched on in the drawer: `SOUND.set.atc`): `ATC.aloud(text)` makes a line of the log
+  speakable, `SOUND.talk` says it, a station a voice; no radio effect on the voice itself, the browser's speech cannot be led through ours.
 - **Recordings: look where they come from, not only at the label.** FGMEMBERS/767-300 says GPL, but its `gear.wav` is signed Microsoft
   1999 and its GPWS voice has no origin: nothing of it is used.
 - `SOUND.deaf` while time away is flown, `SOUND.was = null` after it: else all that changed meanwhile would sound at once.

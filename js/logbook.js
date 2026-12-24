@@ -16,8 +16,22 @@ const LOGBOOK = (() => {
   }
   const word = n => (n >= 92 ? 'VERY SMOOTH' : n >= 80 ? 'SMOOTH' : n >= 62 ? 'GOOD' : n >= 42 ? 'FIRM' : 'HARD');
 
-  const NUM = ['n', 'sec', 'nm', 'fuel', 'around', 'away', 'marks'],
-    blank = () => ({ v: 1, n: 0, sec: 0, nm: 0, fuel: 0, around: 0, away: 0, marks: 0, ap: {}, best: null, list: [] });
+  // (`bare`: how many of the flights have no mark)
+  const NUM = ['n', 'sec', 'nm', 'fuel', 'around', 'away', 'marks', 'bare'],
+    blank = () => ({
+      v: 1,
+      n: 0,
+      sec: 0,
+      nm: 0,
+      fuel: 0,
+      around: 0,
+      away: 0,
+      marks: 0,
+      bare: 0,
+      ap: {},
+      best: null,
+      list: [],
+    });
   const code = s => typeof s === 'string' && /^[A-Z0-9]{3,4}$/.test(s),
     right = f =>
       f &&
@@ -76,9 +90,30 @@ const LOGBOOK = (() => {
     function known(codes) {
       for (const c of codes || []) if (code(c) && !st.ap[c]) st.ap[c] = 1;
     }
+    /* Flights made before there was a book: all that is known of them is where it landed, one after another. Way and hours are
+       reckoned (`way(a, b)`: miles; `home`: where the first set out), marks there are none. Only into an empty book; → whether anything was written */
+    function past(codes, way, home = null) {
+      if (st.n || !codes || !codes.length) return false;
+      let from = home;
+      for (const c of codes) {
+        if (!code(c)) continue;
+        const nm = from && from !== c ? way(from, c) : 0;
+        st.n++;
+        st.bare++;
+        if (nm > 0) {
+          st.nm += Math.round(nm);
+          st.sec += (nm / 430 + 0.2) * 3600;
+          st.fuel += 2600 + nm * 10.5;
+        }
+        from = c;
+      }
+      return st.n > 0;
+    }
+    /* what the landings with a mark come to */
+    const mean = () => (st.n > st.bare ? st.marks / (st.n - st.bare) : 0);
     /* the airports, the oftenest landed at first: [[code, how often], …] (0: only set out from) */
     const airports = () => Object.entries(st.ap).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-    return { st, add, known, airports };
+    return { st, add, known, past, mean, airports };
   }
   return { create, mark, word, MOST };
 })();

@@ -87,14 +87,14 @@ const CDU = {
       K('k' + t, t, 4.6 + (i % 3) * 1.98, row(Math.floor(i / 3)), 1.6, 1.6, { size: 0.62, r: 0.8 })
     );
     KIT.LETTER.print('FLIGHT LEVEL', cx + 6.6, cy + row(4), z, 0.36);
-    KIT.LETTER.print('ICAO DESTINATION ENTRY', cx + 6.6, cy + row(4) - 0.62, z, 0.19);
+    KIT.LETTER.print('ICAO CODE OR\nMINUTES TO LANDING', cx + 6.6, cy + row(4) - 0.9, z, 0.19);
     for (const a of [-1, 1])
       for (const b of [-1, 1]) KIT.screw(cx + a * (w / 2 - 0.45), cy + b * (h / 2 - 0.45), z, 0.9);
   },
-  /* a page (js/pages.js); `pad`: what is typed; `note`: a message in the line's place; `ask`: what waits for EXEC */
+  /* a page (js/pages.js); `pad`: what is typed; `hint`: what that means, beside it: [text, colour]; `note`: a message in the line's place; `ask`: what waits for EXEC */
   last: {}, // what is shown now
-  draw({ title, page, rows, plain, pad, note, ask }) {
-    this.last = { title, note };
+  draw({ title, page, rows, plain, pad, note, ask, hint }) {
+    this.last = { title, note, hint };
     const g = this.g,
       { W, H, COL } = this,
       line = (s, x, y, size, col, al = 'left', weight = 400) => {
@@ -125,6 +125,7 @@ const CDU = {
     else {
       line('TO', 36, H - 42, 44, COL.g);
       line(pad || '----', 124, H - 42, 56, pad ? COL.w : COL.d, 'left', 700);
+      if (hint) line(hint[0], W - 36, H - 44, 40, COL[hint[1]], 'right');
     }
     this.tex.needsUpdate = true;
   },

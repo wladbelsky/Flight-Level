@@ -61,26 +61,160 @@ body {
   gap: 12px;
   padding: 6px 0;
 }
+/* the start: a radar screen seen from near, its middle in the lower right corner. Only transforms and opacity move: these go
+   on while the page is busy making its shaders */
 #splash {
+  --green: #57f28a;
+  --x: calc(100% - 5vmin);
+  --y: calc(100% - 7vmin);
   position: fixed;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: #0b0b0a;
-  letter-spacing: 0.3em;
-  transition: opacity 0.8s;
+  overflow: hidden;
+  background:
+    linear-gradient(#57f28a30, #57f28a30) right 5vmin top / 1px 100% no-repeat,
+    linear-gradient(#57f28a30, #57f28a30) left bottom 7vmin / 100% 1px no-repeat,
+    repeating-radial-gradient(
+      circle at var(--x) var(--y),
+      transparent 0,
+      transparent calc(20vmin - 1.5px),
+      #57f28a4d calc(20vmin - 0.5px),
+      transparent calc(20vmin + 0.5px)
+    ),
+    radial-gradient(circle at var(--x) var(--y), #0f3520 0, #09190f 60vmin, #050c08 130vmin, #030504 220vmin);
+  color: var(--green);
+  font-family: 'B612 Mono', Consolas, 'Courier New', monospace;
+  transition: opacity 0.9s;
+}
+#splash .ray {
+  position: absolute;
+  right: 5vmin;
+  bottom: 7vmin;
+  width: 230vmin;
+  height: 230vmin;
+  transform-origin: 100% 100%;
+  background: conic-gradient(
+    from 270deg at 100% 100%,
+    transparent 0,
+    #57f28a08 20deg,
+    #57f28a59 89.3deg,
+    #d8ffe6 89.85deg,
+    #d8ffe6 90deg,
+    transparent 90deg
+  );
+  animation: sweep 4.5s linear infinite;
+  will-change: transform;
+}
+#splash i {
+  position: absolute;
+  width: 1.3vmin;
+  height: 1.3vmin;
+  margin: -0.65vmin;
+  border-radius: 50%;
+  background: #d8ffe6;
+  box-shadow: 0 0 2vmin var(--green);
+  opacity: 0;
+  animation: blip 4.5s linear infinite;
+  will-change: opacity;
+}
+#splash i b {
+  position: absolute;
+  left: 2.1vmin;
+  top: -0.6vmin;
+  font: 400 max(2vmin, 10px) / 1.2 'B612 Mono', Consolas, monospace;
+}
+#splash .ticks u {
+  position: absolute;
+  right: 5vmin;
+  bottom: 7vmin;
+  width: 0;
+  height: 92vmin;
+  transform-origin: 50% 100%;
+}
+#splash .ticks u::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 2vmin;
+  background: #57f28a90;
+}
+#splash .ticks em {
+  position: absolute;
+  top: 2.8vmin;
+  left: -4vmin;
+  width: 8vmin;
+  text-align: center;
+  font: 400 max(2.2vmin, 10px) / 1 'B612 Mono', Consolas, monospace;
+  color: #57f28ab0;
+}
+#splash s {
+  position: absolute;
+  right: 5.8vmin;
+  text-decoration: none;
+  font-size: max(1.5vmin, 9px);
+  color: #57f28a80;
+}
+#splash .words {
+  position: absolute;
+  left: 7vmin;
+  bottom: 12vmin;
 }
 #splash .t {
-  font-size: 30px;
+  font-size: max(6.4vmin, 28px);
+  letter-spacing: 0.3em;
+  color: #e6fff0;
+  text-shadow: 0 0 3vmin #57f28a80;
 }
 #splash .s {
-  color: #8d8676;
-  font-size: 12px;
+  max-width: 80vw;
+  margin-top: 1.6vmin;
+  font-size: max(2vmin, 12px);
+  letter-spacing: 0.22em;
+  color: #57f28ad0;
+}
+/* (upright, a telephone: the words above, clear of the middle) */
+@media (max-aspect-ratio: 1/1) {
+  #splash .words {
+    bottom: auto;
+    top: 9vh;
+  }
+}
+#splash .s::after {
+  content: '▮';
+  margin-left: 0.4em;
+  animation: cursor 1s steps(2) infinite;
 }
 #splash.off {
   opacity: 0;
   pointer-events: none;
+}
+#splash.still * {
+  animation: none;
+}
+#splash.still i {
+  opacity: 0.6;
+}
+/* (gone: nothing of it goes on turning) */
+#splash.off * {
+  animation-play-state: paused;
+}
+@keyframes sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes blip {
+  0% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0.08;
+  }
+}
+@keyframes cursor {
+  50% {
+    opacity: 0;
+  }
 }

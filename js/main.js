@@ -486,7 +486,7 @@ const LOG = {
   },
   add(l) {
     this.lines.push(l);
-    SOUND.radio(l.who);
+    if (!SOUND.talk(l.who, l.text, ATIS && ATIS.st.on)) SOUND.radio(l.who);
     if (this.lines.length > this.MOST) this.lines.splice(0, 50);
     this.cut = null;
     if (DESK.page === 'LOG') DESK.cduDirty = true;
@@ -502,6 +502,7 @@ const LOG = {
         }
       }
       if (e.k === 'MINIMUMS') SOUND.minimums();
+      if (e.k === 'TIMEUP') SOUND.ring();
       ATIS.hear(e, FLY);
     }
     for (const l of ATIS.tick(FLY)) this.add(l);
@@ -509,6 +510,10 @@ const LOG = {
 };
 /* on the stand, before a flight is chosen by itself: how long still, on the terminal's lowest line */
 function countdown() {
+  // (a flight as a timer: how long still; and for some minutes that it is over)
+  const { due, rang, ms, mins } = FLY.st;
+  if (due) return `LANDING IN ${Math.max(0, Math.ceil((due - ms) / 60e3))} MIN`;
+  if (rang && ms - rang < 240e3) return `TIME IS UP: ${mins} MIN`;
   const s = FLY.S.rest;
   if (s === null || s === undefined) return '';
   return (
@@ -523,7 +528,18 @@ function startFlight() {
   const kept = SAVE.take();
   BOOK = LOGBOOK.create(SAVE.off ? null : STORE.get('book'));
   // (what was visited before there was a book)
-  if (kept) BOOK.known(kept.flight.st.seen);
+  if (kept) {
+    const { seen } = kept.flight.st;
+    BOOK.known(seen);
+    // (three landings and an empty book: the user, 2026-12-24)
+    const way = (a, b) => {
+      const [p, q] = [NAV.find(a), NAV.find(b)];
+      return p && q ? NAV.dist(p.lat, p.lon, q.lat, q.lon) * 1.06 : 0;
+    };
+    if (BOOK.past(seen, way, 'UAAA')) {
+      if (!SAVE.off) STORE.set('book', BOOK.st);
+    }
+  }
   if (kept) {
     FLY = kept.flight;
     ATIS = kept.atc;
@@ -600,6 +616,11 @@ function follow(dt) {
   FLY.st.span = PAGES.SPAN[CFG.span];
   LOG.take();
   FLY.st.rest = CFG.rest;
+  // (the clock's small window runs down with it)
+  if (st.due) {
+    DESK.chr = 2;
+    DESK.chrono = Math.max(0, (st.due - st.ms) / 1000);
+  }
   FLY.st.often = CFG.often;
   FLY.st.pack = CFG.pack;
   S.near = st.togo < ROUTE.FINAL;
@@ -638,8 +659,9 @@ function follow(dt) {
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 || amiss('HYD') ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   // (a page of numbers is written anew every second or two; what is typed at once)
-  if ((DESK.page !== 'LOG' || S.rest !== null || DESK.counted) && T - DESK.wrote > 1.5) {
-    DESK.counted = S.rest !== null;
+  const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);
+  if ((DESK.page !== 'LOG' || counts || DESK.counted) && T - DESK.wrote > 1.5) {
+    DESK.counted = counts;
     DESK.cduDirty = true;
   }
   if (DESK.cduDirty) {
@@ -654,6 +676,7 @@ function follow(dt) {
       pad: DESK.pad,
       note: DESK.note || (DESK.pad || DESK.pend ? '' : countdown()),
       ask: DESK.pend && DESK.pend.say,
+      hint: DESK.hint(),
     });
   }
 }
@@ -955,9 +978,17 @@ async function init() {
   const we = STORE.get('we');
   if (we) for (const k in we) if (PROP[k]) PROP[k](CHOSEN.of(k, we[k].value));
   SETTINGS.preload();
+  // what is being made ready, on the radar's lowest line (a frame is let through, or it would never be seen)
+  const say = s => {
+    document.querySelector('#splash .s').textContent = s;
+    return new Promise(done => setTimeout(done, URLQ.has('noloop') ? 0 : 30));
+  };
   try {
+    await say(`CHARTS · ${NAV.airports.length} AIRPORTS`);
     await Promise.all([KIT.fonts(), CHART.load()]);
+    await say('FLIGHT PLAN');
     startFlight();
+    await say('DISPLAYS');
     initRenderer();
     await renderer.init();
     KIT.init();
@@ -975,12 +1006,14 @@ async function init() {
     addEventListener('resize', resize);
     addEventListener('pagehide', () => SAVE.put());
     document.addEventListener('visibilitychange', () => document.hidden && SAVE.put());
+    await say('PANEL LIGHTS');
     await warm();
     // (a refused shader: the page is on its way to WebGL 2)
     if (await WATCH.checked()) return;
 
     shadersReady = true;
     document.getElementById('splash').classList.add('off');
+    setTimeout(() => (document.getElementById('splash').hidden = true), 1500);
     // (?noloop: the tests draw their own frames)
     if (!URLQ.has('noloop'))
       renderer.setAnimationLoop(ms => {

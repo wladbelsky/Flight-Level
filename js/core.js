@@ -25,6 +25,9 @@ function seeded(seed) {
 /* real time in seconds; the sim's own time is T (js/main.js), advanced only in step() */
 const RT = () => performance.now() / 1000;
 const URLQ = new URLSearchParams(location.search);
+/* the start screen's radar stands still where the picture is drawn by the processor (the tests): there it takes the time the
+   start itself needs; `?still` to measure that */
+if (navigator.webdriver || URLQ.has('still')) document.getElementById('splash').classList.add('still');
 
 /* localStorage, prefixed (file:// pages share one origin with the sibling wallpapers), never throwing: storage throws
    in private mode, is per monitor in Wallpaper Engine and wiped by its screensaver mode */

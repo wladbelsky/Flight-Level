@@ -72,6 +72,31 @@ test('the tower’s frequency is the airport’s own', () => {
   expect(L).toContain('ALMATY TOWER ' + NAV.find('UAAA').freq.T.toFixed(3));
 });
 
+test('a line of the log as it is spoken', () => {
+  for (const [line, said] of [
+    [
+      'TANGENT 417, TAXI TO HOLDING POINT C6 RWY 27R VIA B N C',
+      'tangent four one seven, taxi to holding point charlie six runway two seven right via bravo november charlie',
+    ],
+    [
+      'ST. PETERSBURG GROUND, TANGENT 417, RUNWAY VACATED A5',
+      'saint petersburg ground, tangent four one seven, runway vacated alpha five',
+    ],
+    [
+      'TANGENT 417, CONTACT PARIS CONTROL 134.575',
+      'tangent four one seven, contact paris control one three four decimal five seven five',
+    ],
+    ['121.700, 417', 'one two one decimal seven, four one seven'],
+    ['CLIMB FL 350, 417', 'climb flight level three five zero, four one seven'],
+    ['DESCEND TO 3000 FEET, QNH 1019', 'descend to three thousand feet, Q N H one zero one niner'],
+    ['REROUTE TO UACC, SQUAWK 4513', 'reroute to uniform alpha charlie charlie, squawk four five one three'],
+  ])
+    expect(ATC.aloud(line)).toBe(said);
+  // all that is said on a flight can be said: nothing but letters and a few signs, no word spelt for want of small ones
+  for (const l of listen('UAAA', 'UACC').filter(l => l.who === 'atc' || l.who === 'us'))
+    expect(ATC.aloud(l.text), l.text).toMatch(/^[a-zILSQNHVORF ,.'?!-]+$/);
+});
+
 test('cities are called by plain names, whole', () => {
   expect(ATC.city(NAV.find('EDDF'))).toBe('FRANKFURT');
   expect(ATC.city(NAV.find('KJFK'))).toBe('NEW YORK');

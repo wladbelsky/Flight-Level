@@ -31,6 +31,7 @@ const PAGES = (() => {
   const none = [
     { label: '', l: 'NO ROUTE', c: 'd' },
     { label: '', l: 'TYPE AN AIRPORT, EXEC', c: 'g' },
+    { label: 'OR A TIMER: 45, 1.30', l: 'MINUTES TILL LANDING, EXEC', c: 'g' },
   ];
   const route = () => FLY.st.to && FLY.st.route;
 
@@ -260,9 +261,9 @@ const PAGES = (() => {
                   label: 'BEST LANDING',
                   m: 'ON THE WHOLE',
                   l: `<${b.to} ${b.fpm} FPM`,
-                  r: String(Math.round(B.marks / B.n)),
+                  r: String(Math.round(BOOK.mean())),
                 }
-              : { label: '', l: 'NO LANDINGS YET', c: 'd' },
+              : { label: '', l: B.n ? 'NO LANDING MARKED YET' : 'NO LANDINGS YET', c: 'd' },
           ],
         };
       },

@@ -292,6 +292,42 @@ test('the very first flight waits as long as every other; a shorter pause counts
   expect(await wp.eval(() => Math.round(FLY.S.rest))).toBe(118);
 });
 
+test('a landing is in the logbook as soon as the runway is left, one begun before there was a book as well', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  const r = await wp.eval(() => {
+    const out = [],
+      till = f => {
+        for (let i = 0; i < 40000 && !f(); i++) {
+          FLY.step(0.5);
+          LOG.take();
+        }
+      };
+    for (const old of [false, true]) {
+      if (old) FLY.go('UAAA');
+      till(() => FLY.st.phase === 'CRUISE');
+      if (old) FLY.st.flown = undefined;
+      till(() => FLY.st.phase === 'ROLLOUT');
+      const before = BOOK.st.n;
+      till(() => FLY.st.phase === 'TAXIIN');
+      out.push([before, BOOK.st.n]);
+      FLY.st.auto = false;
+      till(() => FLY.st.phase === 'PARK' && !FLY.st.to);
+      out.push(BOOK.st.n);
+    }
+    const f = BOOK.st.list[1];
+    DESK.press('fnBOOK');
+    __t.sim(0.2);
+    return { out, hours: (f.on - f.off) / 3600e3, nm: f.nm, fuel: f.fuel };
+  });
+  // (written once each, not a second time on the stand)
+  expect(r.out).toEqual([[0, 1], 1, [1, 2], 2]);
+  expect(r.hours).toBeGreaterThan(0.8);
+  expect(r.hours).toBeLessThan(2.5);
+  expect(r.fuel).toBeGreaterThan(1000);
+});
+
 test('the logbook: flights are written into it, opened, kept; each page of it is whole', async ({ wp, page: p }) => {
   await wp.boot({ query: 'seed=3' });
   await press(wp, 'fnBOOK');
