@@ -118,6 +118,11 @@ const ATC = (() => {
             return [k && figures(String(k)) + ' thousand', h && FIG[h] + ' hundred'].filter(Boolean).join(' ');
           }
           if (/^-?\d+$/.test(core)) return (core[0] === '-' ? 'minus ' : '') + figures(core.replace('-', ''));
+          // (an article, and one's own person, are no taxiways; nor is every word an airport whose code it happens to be)
+          if ((core === 'I' || core === 'A') && /^(SAY|SICK)$/.test(all[i + 1] || '')) return core.toLowerCase();
+          if (['SAME', 'EAST', 'SYLT', 'SATU', 'SARI', 'KHON', 'PAYA'].includes(core)) return core.toLowerCase();
+          if (core === 'ALFA') return 'alpha';
+          if (core === 'XRAY') return 'x-ray';
           // a taxiway, a point with a number in it, an airport's code
           if (
             /^[A-Z]$/.test(core) ||

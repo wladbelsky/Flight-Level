@@ -51,7 +51,7 @@ const SOUND = {
       this.open(new A({ latencyHint: 'interactive' }));
       this.load();
       // (some let a page speak only if it has once spoken at a touch)
-      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+      if (this.set.atc && window.speechSynthesis && window.SpeechSynthesisUtterance) {
         const u = new SpeechSynthesisUtterance(' ');
         u.volume = 0;
         speechSynthesis.speak(u);
@@ -73,10 +73,15 @@ const SOUND = {
   load() {
     if (this.asked) return;
     this.asked = true;
-    const s = document.createElement('script');
-    s.src = 'js/data/cabin.js?v=' + WATCH.V;
-    s.onload = () => this.ctx && this.records();
-    document.head.append(s);
+    for (const [f, done] of [
+      ['cabin', () => this.records()],
+      ['calls', () => this.calls()],
+    ]) {
+      const s = document.createElement('script');
+      s.src = `js/data/${f}.js?v=${WATCH.V}`;
+      s.onload = () => this.ctx && done();
+      document.head.append(s);
+    }
   },
   /* the loops, each going on for ever, how loud: `beds` */
   records() {
@@ -683,9 +688,8 @@ const SOUND = {
     } else this.puff({ f: 1300, q: 2, at, len: 0.02, g: far * 0.5 });
   },
   /* ---------- the voice ---------- */
-  /* The heights over the ground called out on the way in, by a voice the browser itself has: no recording of a real one is
-     free. One that lives on this machine if there is any; else whichever the browser has: these are a dozen words that say nothing
-     of anybody (the user's telephone, 2026-12-24, was silent). Not so the controllers (`talk`) */
+  /* The heights over the ground called out on the way in, by a voice that is nobody's (js/data/calls.js, chosen by the user on 2026-12-24;
+     the browser's own were tried before, and a telephone has none) through the small loudspeaker over the panel */
   CALL: {
     1000: 'one thousand',
     500: 'five hundred',
@@ -709,30 +713,49 @@ const SOUND = {
       }
     if (h) this.speak(this.CALL[h]);
   },
+  calls() {
+    if (typeof DATA_CALLS === 'undefined' || this.V.calls) return;
+    this.V.calls = {};
+    for (const k in DATA_CALLS.calls) {
+      const d = this.unpack(DATA_CALLS.calls[k]),
+        b = (this.V.calls[k] = this.ctx.createBuffer(1, d.length, DATA_CALLS.rate));
+      b.copyToChannel(d, 0);
+    }
+    // the loudspeaker: narrow, and a little overdriven
+    const cone = this.ctx.createWaveShaper(),
+      mid = this.filter('peaking', 1700, 0.8),
+      out = (this.V.horn = this.filter('highpass', 300, 0.7));
+    cone.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 2.2) / Math.tanh(2.2));
+    out
+      .connect(cone)
+      .connect(this.filter('peaking', 1700, 0.8))
+      .connect(this.filter('lowpass', 3800, 0.7))
+      .connect(this.deck);
+  },
+  saying: null,
+  speak(text) {
+    const b = this.live && this.set.voice && !CB.dead('gpws') && this.V.calls && this.V.calls[text];
+    if (!b) return;
+    // (a height that is still being said is out of date; and a height goes before whatever a controller is saying)
+    if (this.saying) this.saying.stop();
+    if (this.queue) this.hush();
+    const s = (this.saying = this.ctx.createBufferSource()),
+      g = this.ctx.createGain();
+    g.gain.value = 1.1;
+    s.buffer = b;
+    s.onended = () => this.saying === s && (this.saying = null);
+    s.connect(g).connect(this.V.horn);
+    s.start();
+  },
+  /* a voice the machine itself has (the controllers' trial): a man's, as in the aeroplanes of that time, where the names tell */
   mouth() {
     const all = window.speechSynthesis
         ? speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang))
         : [],
-      // (a man's voice, as in the aeroplanes of that time, where the names tell)
       is = v =>
         (/David|Mark|Guy|Daniel|Alex|Fred|George|James|male/i.test(v.name) && !/female/i.test(v.name) ? 2 : 0) +
         /^en.US/i.test(v.lang);
     return all.sort((a, b) => is(b) - is(a))[0] || null;
-  },
-  speak(text) {
-    if (!this.live || !this.set.voice || CB.dead('gpws')) return;
-    if (!window.speechSynthesis) return;
-    const v = this.mouth() || speechSynthesis.getVoices().find(v => /^en/i.test(v.lang)),
-      u = new SpeechSynthesisUtterance(text);
-    // (a telephone may name no voices at all and speak all the same)
-    if (v) u.voice = v;
-    u.lang = v ? v.lang.replace('_', '-') : 'en-US';
-    u.rate = 1.25;
-    u.pitch = 0.8;
-    u.volume = Math.min(1, this.set.deck / 70);
-    // (a height that has not been said yet is out of date; and a height goes before whatever a controller is saying)
-    if (speechSynthesis.pending || this.queue) this.hush();
-    speechSynthesis.speak(u);
   },
   /* A trial (the user, 2026-12-24): the controllers and our answers spoken, off till it is switched on. Each station has a voice of
      its own as far as the machine has several, ours is another; a hiss lies under it as long as somebody holds his button.

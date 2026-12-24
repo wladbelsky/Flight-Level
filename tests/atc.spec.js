@@ -89,6 +89,12 @@ test('a line of the log as it is spoken', () => {
     ['121.700, 417', 'one two one decimal seven, four one seven'],
     ['CLIMB FL 350, 417', 'climb flight level three five zero, four one seven'],
     ['DESCEND TO 3000 FEET, QNH 1019', 'descend to three thousand feet, Q N H one zero one niner'],
+    ['GO AROUND, I SAY AGAIN, GO AROUND', 'go around, i say again, go around'],
+    ['INFORMATION ALFA, FACING EAST', 'information alpha, facing east'],
+    [
+      "TRAFFIC 3 O'CLOCK, SAME DIRECTION, CONTACT SYLT TOWER",
+      "traffic three o'clock, same direction, contact sylt tower",
+    ],
     ['REROUTE TO UACC, SQUAWK 4513', 'reroute to uniform alpha charlie charlie, squawk four five one three'],
   ])
     expect(ATC.aloud(line)).toBe(said);

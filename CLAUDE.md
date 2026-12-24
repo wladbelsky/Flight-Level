@@ -105,7 +105,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=64`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=65`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -265,8 +265,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   far too loud. `-g sound-creaks` → each one after another.
 - The tanks being filled (the user, 2026-12-24): `fuelling`, `hose`: a car's nozzle played slower, a pump under it, as long as `st.load > st.fuel`.
 - The recordings came through the user's other PC (branch `sounds-freesound` of the repository, not for `main`); Freesound cannot be reached here.
-- The heights are spoken by a voice of the machine itself (`mouth`), or by whichever the browser has if there is none (`speak`: a dozen words that say nothing of anybody; the controllers' `talk`
-  stays with `localService`). The user's telephone was silent (2026-12-24): recorded ones are wanted.
+- The heights are called by a recorded voice (`js/data/calls.js`, 56 KB, `tools/build_calls.py`; made with a speech model, nobody's; chosen by the user on 2026-12-24,
+  branch `atc-voice`) through a loudspeaker of our own (`SOUND.calls`, `speak`). The controllers chosen there: `controller`, `crew`, the light radio; pieces or whole phrases is open.
 - **The controllers speak** (a trial, the user, 2026-12-24; off till switched on in the drawer: `SOUND.set.atc`): `ATC.aloud(text)` makes a line of the log
   speakable, `SOUND.talk` says it, a station a voice; no radio effect on the voice itself, the browser's speech cannot be led through ours.
 - **Recordings: look where they come from, not only at the label.** FGMEMBERS/767-300 says GPL, but its `gear.wav` is signed Microsoft

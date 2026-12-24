@@ -187,73 +187,99 @@ test('the airframe creaks in a climb and a turn, takes blows in rough air, lies 
   expect(r.oneBlow).toBeGreaterThan(0.2);
 });
 
-test('on the way in the heights are called out, each once, by a voice of this machine if it has one', async ({
-  wp,
-}) => {
+test('on the way in the heights are called out, each once, through the loudspeaker', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  await wp.page.addScriptTag({ path: 'js/data/calls.js' });
   const r = await wp.eval(async () => {
-    const land = where => {
-      const said = [];
-      Object.defineProperty(window, 'speechSynthesis', {
-        configurable: true,
-        value: {
-          getVoices: () => [
-            ...(where === 'nowhere' ? [] : [{ name: 'Far Voice', lang: 'en-US', localService: false }]),
-            ...(where === 'here' ? [{ name: 'Near Voice', lang: 'en-GB', localService: true }] : []),
-          ],
-          speak: u => said.push([u.text, u.voice ? u.voice.name : u.lang]),
-          cancel() {},
-        },
-      });
-      window.SpeechSynthesisUtterance = function (text) {
-        this.text = text;
-      };
-      return said;
-    };
+    const said = [],
+      say = SOUND.speak.bind(SOUND),
+      out = {};
     SOUND.open(new OfflineAudioContext(2, 3200, 32000));
+    // (nothing to say it with yet)
+    say('ten');
+    out.early = !!SOUND.saying;
+    SOUND.calls();
+    out.all = [...Object.values(SOUND.CALL), 'minimums'].filter(
+      k => !(SOUND.V.calls[k] && SOUND.V.calls[k].duration < 0.8)
+    );
+    SOUND.speak = t => said.push(t);
     for (let i = 0; i < 20000 && !(FLY.st.phase === 'APPROACH' && FLY.S.ra < 1900); i++) {
       FLY.step(1);
       LOG.take();
     }
-    const run = said => {
-      for (let i = 0; i < 20000 && FLY.st.phase !== 'ROLLOUT'; i++) {
-        FLY.step(0.05);
-        LOG.take();
-        // (rough air: the height goes up and down as it is shown)
-        if (FLY.S.ra > 0 && FLY.S.ra < 2000) FLY.S.ra = Math.max(0.1, FLY.S.ra + 2 * Math.sin(i * 0.9));
-        SOUND.tick(FLY.S, 0.05);
-      }
-      return said;
-    };
-    const near = run(land('here')),
-      kept = SOUND.set.voice;
-    const far = land('elsewhere');
-    SOUND.speak('ten');
-    const none = land('nowhere');
-    SOUND.speak('ten');
-    const off = land('here');
+    for (let i = 0; i < 20000 && FLY.st.phase !== 'ROLLOUT'; i++) {
+      FLY.step(0.05);
+      LOG.take();
+      // (rough air: the height goes up and down as it is shown)
+      if (FLY.S.ra > 0 && FLY.S.ra < 2000) FLY.S.ra = Math.max(0.1, FLY.S.ra + 2 * Math.sin(i * 0.9));
+      SOUND.tick(FLY.S, 0.05);
+    }
+    out.said = said;
+    say('fifty');
+    const one = SOUND.saying;
+    say('forty');
+    out.next = !!one && SOUND.saying !== one;
+    SOUND.saying = null;
     SOUND.set.voice = false;
-    SOUND.speak('ten');
-    SOUND.set.voice = kept;
-    return { near, far, none, off };
+    say('ten');
+    out.off = !!SOUND.saying;
+    SOUND.set.voice = true;
+    CB.press(CB.all.find(b => CB.does(b.id).includes('gpws')).id);
+    say('ten');
+    out.dead = !!SOUND.saying;
+    return out;
   });
-  expect(r.near.map(x => x[0])).toEqual([
-    'one thousand',
-    'five hundred',
-    'minimums',
-    'one hundred',
-    'fifty',
-    'forty',
-    'thirty',
-    'twenty',
-    'ten',
-  ]);
-  expect(new Set(r.near.map(x => x[1]))).toEqual(new Set(['Near Voice']));
-  expect([r.far, r.none, r.off]).toEqual([[['ten', 'Far Voice']], [['ten', 'en-US']], []]);
+  expect(r).toEqual({
+    early: false,
+    all: [],
+    said: ['one thousand', 'five hundred', 'minimums', 'one hundred', 'fifty', 'forty', 'thirty', 'twenty', 'ten'],
+    next: true,
+    off: false,
+    dead: false,
+  });
+});
+
+test('a height is heard over the cabin on the approach, on small loudspeakers too', async ({ wp }) => {
+  await wp.boot({ query: 'q=low' });
+  await wp.eval(ears);
+  for (const f of ['cabin', 'calls']) await wp.page.addScriptTag({ path: `js/data/${f}.js` });
+  const r = await wp.eval(async () => {
+    SOUND.strain = () => 0;
+    let said = false;
+    const b = await hear(5, t => {
+        SOUND.calls();
+        panel({
+          n1: [55, 55.3],
+          ias: 142,
+          gs: 140,
+          ra: 130,
+          alt: 700,
+          vs: -700,
+          flap: 30,
+          phase: 'APPROACH',
+          lever: 1,
+          gear: [1, 1, 1],
+        });
+        if (t > 3 && !said) SOUND.speak((said = 'one hundred'));
+      }),
+      c = new OfflineAudioContext(2, b.length, b.sampleRate),
+      s = c.createBufferSource(),
+      h = c.createBiquadFilter();
+    s.buffer = b;
+    h.type = 'highpass';
+    h.frequency.value = 350;
+    s.connect(h).connect(c.destination);
+    s.start();
+    const p = await c.startRendering();
+    return [loud(p, 3.05, 3.5).db - loud(p, 1.5, 2.9).db, loud(b, 0, 5).peak];
+  });
+  expect(r[0]).toBeGreaterThan(9);
+  expect(r[1]).toBeLessThan(1);
 });
 
 test('the controllers speak only when that is switched on; a height goes before them', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
+  await wp.page.addScriptTag({ path: 'js/data/calls.js' });
   const r = await wp.eval(() => {
     const said = [],
       cut = [];
@@ -283,11 +309,11 @@ test('the controllers speak only when that is switched on; a height goes before 
     // a line that ends makes room; what a height has cut off does not count any more
     said[0].onend();
     out.room = SOUND.queue;
+    SOUND.calls();
     SOUND.speak('fifty');
     out.cut = cut.length;
     said[1].onend();
     out.queue = SOUND.queue;
-    out.last = said.at(-1).text;
     SOUND.set.atc = false;
     return out;
   });
@@ -300,7 +326,6 @@ test('the controllers speak only when that is switched on; a height goes before 
     room: 3,
     cut: 1,
     queue: 0,
-    last: 'fifty',
   });
   expect(r.texts.slice(0, 2)).toEqual([
     'tango alpha november four one seven, wind two three zero',
