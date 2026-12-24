@@ -184,6 +184,39 @@ const PAGES = (() => {
         };
       },
     },
+    /* the checklist under way, or the next one (js/checks.js); a key ticks a thing before the crew comes to it */
+    CHECK: {
+      show() {
+        const x = CHECK.x(),
+          it = CHECK.it;
+        if (!route()) return { title: 'CHECKLIST', n: 1, rows: none };
+        const k = it.which(x),
+          L = CHECKS.LISTS[k],
+          done = it.ticks(k, x),
+          over = it.ready(k, x),
+          next = it.now === k ? L.items.findIndex((_, i) => !done[i]) : -1;
+        return {
+          title: L.title + (over ? ' - DONE' : ''),
+          n: 1,
+          rows: L.items.map(([name, of], i) => {
+            const a = done[i];
+            return {
+              label: of(x),
+              l: '<' + name,
+              r: a ? a.say : i === next ? '....' : '----',
+              c: a ? (a.bad ? 'a' : 'g') : i === next ? 'w' : 'd',
+              d: a ? (a.bad ? 'a' : 'g') : i === next ? 'w' : 'd',
+            };
+          }),
+        };
+      },
+      key(side, i) {
+        const x = CHECK.x(),
+          out = route() && CFG.checks !== 'none' ? CHECK.it.hand(CHECK.it.which(x), i, x) : null;
+        DESK.note = out ? '' : 'NOT NOW';
+        if (out) CHECK.take(out);
+      },
+    },
     /* the circuit breakers (js/breakers.js): the systems, those with one out first; a key opens one, a key beside a breaker pulls it or
        puts it in; from a system PREV on its first leaf goes back to the list */
     CB: {
@@ -383,6 +416,12 @@ const PAGES = (() => {
               r: CB.out.size ? CB.out.size + ' OUT' : 'ALL IN',
               d: CB.out.size ? 'a' : 'd',
             },
+            {
+              label: 'CHECKLISTS',
+              m: 'THE LIST',
+              l: '<' + { screen: 'ON THE SCREEN', log: 'IN THE LOG', none: 'NONE' }[CFG.checks],
+              r: 'SEE>',
+            },
           ],
         ][DESK.leaf],
       }),
@@ -391,6 +430,8 @@ const PAGES = (() => {
         if (DESK.leaf === 3) {
           if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
           else if (i === 1) Object.assign(DESK, { page: 'CB', leaf: 0, view: '' });
+          else if (i === 2 && side === 'R') Object.assign(DESK, { page: 'CHECK', leaf: 0 });
+          else if (i === 2) choose('checks', next(['screen', 'log', 'none'], CFG.checks));
         } else if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
           else if (i === 1) DESK.baroBy = other(DESK.baroBy);

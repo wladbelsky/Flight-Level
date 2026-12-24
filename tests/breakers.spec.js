@@ -12,7 +12,7 @@ test('a click on one beside the panel pulls it, another puts it in; its collar s
     return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
   });
   // (the systems come again farther out, for the widest of screens: both stand out)
-  const state = () => wp.eval(() => [CB.keep(), PANEL.BREAKERS.rings.count, LOG.lines.at(-1).text]);
+  const state = () => wp.eval(() => [[...CB.out], PANEL.BREAKERS.rings.count, LOG.lines.at(-1).text]);
   await page.mouse.click(...spot);
   expect(await state()).toEqual([['RADIO|VHF 1'], 2, 'NOTHING HEARD ON VHF 1']);
   await page.mouse.click(...spot);
@@ -96,7 +96,10 @@ test('what loses its current runs down, and comes back', async ({ wp }) => {
   expect(r.back).toBe(0);
 });
 
-test('the terminal lists them: a system, a breaker, back to the list; kept over a reload', async ({ wp, page }) => {
+test('the terminal lists them: a system, a breaker, back to the list; after a reload all are in', async ({
+  wp,
+  page,
+}) => {
   await wp.boot();
   const show = () =>
     wp.eval(() => {
@@ -117,7 +120,7 @@ test('the terminal lists them: a system, a breaker, back to the list; kept over 
   await wp.eval(() => SAVE.put());
   await page.reload();
   await page.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
-  expect(await wp.eval(() => [CB.keep(), CB.dead('air')])).toEqual([['INSTRUMENTS|AIR DATA 1'], true]);
+  expect(await wp.eval(() => [[...CB.out], CB.dead('air')])).toEqual([[], false]);
 });
 
 test('one that trips is told and put back by the crew; after a flight all are in', async ({ wp }) => {
@@ -134,7 +137,7 @@ test('one that trips is told and put back by the crew; after a flight all are in
     FLY.st.often = 'usual';
     FLY.st.fate = [{ k: 'BREAKER', x: 0.3, i: 0, sec: 200 }];
     till(() => CB.out.size);
-    const out = { id: CB.keep()[0], said: LOG.lines.filter(l => l.who === 'crew').at(-1).text };
+    const out = { id: [...CB.out][0], said: LOG.lines.filter(l => l.who === 'crew').at(-1).text };
     till(() => !CB.out.size);
     out.back = LOG.lines.filter(l => l.who === 'crew').at(-1).text;
     CB.push('FUEL|QTY IND');

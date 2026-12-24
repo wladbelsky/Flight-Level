@@ -153,6 +153,8 @@ const ATC = (() => {
     );
   const fixOf = P => (P.find(p => p.kind === 'way') || P[P.length - 1]).name;
 
+  /* the code this flight answers the radar with */
+  const squawk = t => String(1000 + (hash(t.trip + t.route.from + t.route.to) % 6000)).replace(/[89]/g, '3');
   function create(o = {}) {
     const st = o.st || { q: [], end: 0, on: '', sector: '', looked: 0, done: {} };
     let call = o.call || 'TANGENT 417';
@@ -199,7 +201,7 @@ const ATC = (() => {
         const t = f.st,
           a = NAV.find(t.route.from),
           b = NAV.find(t.route.to),
-          sq = String(1000 + (hash(t.trip + a.icao + b.icao) % 6000)).replace(/[89]/g, '3');
+          sq = squawk(t);
         st.on = '';
         talk(
           e.ms,
@@ -718,5 +720,5 @@ const ATC = (() => {
       },
     };
   }
-  return { create, city, freq, aloud };
+  return { create, squawk, city, freq, aloud };
 })();

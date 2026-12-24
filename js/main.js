@@ -61,6 +61,9 @@ const PROP = {
   events: v => {
     if (!URLQ.has('events')) CFG.often = v in EVENTS.OFTEN ? v : 'usual';
   },
+  checks: v => {
+    CFG.checks = ['log', 'none'].includes(v) ? v : 'screen';
+  },
   traffic: v => {
     CFG.traffic = ['none', 'map'].includes(v) ? v : 'all';
     TFC.at = -9;
@@ -589,6 +592,8 @@ function startFlight() {
     FLY.st.pack = CFG.pack;
     LOG.take();
     if (kept.away > 5) SAVE.away(kept.away);
+    // (one that tripped meanwhile)
+    if (CB.reset()) CB.say('BREAKERS CHECKED, ALL IN');
     return;
   }
   const from = NAV.find(URLQ.get('from') || 'UAAA');
@@ -695,7 +700,9 @@ function follow(dt) {
   const flying = S.ra > 0,
     off = Math.abs(S.alt - S.level);
   LAMPS.set('altalert', flying && S.phase === 'CLIMB' && off < 900 && off > 200 ? 0.85 : 0);
-  LAMPS.set('seatbelt', S.phase !== 'PARK' && (S.alt < 10000 + st.ground || SHAKE.belts > 0) ? 0.75 : 0);
+  // (on the stand once the doors are closed)
+  const sat = S.phase !== 'PARK' || (st.to && st.wait <= 8 && !(st.load > st.fuel));
+  LAMPS.set('seatbelt', sat && (S.alt < 10000 + st.ground || SHAKE.belts > 0) ? 0.75 : 0);
   LAMPS.set('turb', flying && SHAKE.belts > 0 ? 0.85 : 0);
   LAMPS.set('ice', flying && S.ice ? 0.85 : 0);
   LAMPS.set('landlt', (flying || S.phase === 'TAKEOFF' || S.phase === 'ROLLOUT') && S.ra < 10000 ? 0.75 : 0);
@@ -709,6 +716,7 @@ function follow(dt) {
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 || amiss('HYD') ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   CB.lamps(S);
+  CHECK.step(dt);
   // (a page of numbers is written anew every second or two; what is typed at once)
   const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);
   if ((DESK.page !== 'LOG' || counts || DESK.counted) && T - DESK.wrote > 1.5) {

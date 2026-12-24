@@ -32,6 +32,7 @@ const DESK = {
   pend: null, // what waits for EXEC: { say, run }
   cduDirty: true,
   wrote: -9,
+  touched: -99, // when a hand was last on it (T)
   ndDirty: true,
   LIGHT: [0.35, 0.55, 0.75, 0.88, 1, 1.15, 1.35],
   /* What stands in the windows: one's own number while it steers (FLY.st.ap) or has just been turned (`mine`, `MINE` s),
@@ -106,6 +107,7 @@ const DESK = {
     this.cduDirty = this.ndDirty = true;
   },
   turn(id, d) {
+    this.touched = T;
     const ring = (v, n) => clamp(v + d, 0, n - 1);
     if (id === 'spd') this.spd = clamp(this.spd + d, 100, 350);
     else if (id === 'hdg') this.hdg = wrap(this.hdg - 1 + d, 360) + 1;
@@ -143,6 +145,7 @@ const DESK = {
     if (!this.chr) this.chrono = 0;
   },
   press(id) {
+    this.touched = T;
     if (id === 'gear') return this.lever();
     const nd = /^nd(.+)$/.exec(id),
       key = /^k(.+)$/.exec(id),
@@ -275,7 +278,9 @@ const DESK = {
     for (const k of this.KEPT) o[k] = this[k];
     // (before stage 8 the radar's button did nothing: what was kept of it then does not count)
     o.wxr = 1;
-    o.cb = CB.keep();
+    // (a page the crew has opened is the log's again)
+    if (CHECK.lent) o.page = 'LOG';
+    o.checks = CHECK.it.over;
     return o;
   },
   take(o) {
@@ -285,7 +290,7 @@ const DESK = {
       if (o.layers && typeof o.layers[l] === 'boolean' && (l !== 'WXR' || o.wxr)) this.layers[l] = o.layers[l];
     this.lightAt = clamp(this.lightAt | 0, 0, 6);
     this.ndMode = clamp(this.ndMode | 0, 0, 3);
-    CB.take(o.cb);
+    CHECK.it = CHECKS.create(o.checks);
     if (!PAGES.ALL[this.page]) this.page = 'LOG';
   },
   step(dt) {

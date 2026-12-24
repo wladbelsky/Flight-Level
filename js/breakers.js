@@ -3,7 +3,7 @@
    Now and then one trips by itself (js/events.js BREAKER). Those beside the panel (js/panel.js SYSTEMS: their names) come into sight on a
    wide screen only; the terminal's page CB lists them all, for every screen.
    **Only what is shown, heard and said is touched, never the flight**: `apply(S)` gives the panel another picture of the same state,
-   the hands run down in a second. An id is 'SYSTEM|NAME'. */
+   the hands run down in a second. Nothing of it is kept: whoever comes back finds all of them in (the user, 2026-12-24). An id is 'SYSTEM|NAME'. */
 const CB = {
   out: new Set(),
   ease: {}, // what is dead → 0 … 1: how far it has run down
@@ -244,14 +244,6 @@ const CB = {
     }
     return n;
   },
-  keep() {
-    return [...this.out];
-  },
-  take(L) {
-    this.out = new Set((Array.isArray(L) ? L : []).filter(id => this.all.some(b => b.id === id)));
-    this._dead = new Set([...this.out].flatMap(id => this.does(id)));
-  },
-
   /* the state as the panel shows it, with what is dead run down or standing still */
   apply(S, dt) {
     let any = false;

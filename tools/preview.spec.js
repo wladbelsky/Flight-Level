@@ -68,6 +68,19 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* the checklists: before take-off with the altimeter set wrong and a breaker out, before landing while the flaps run */
+  {
+    name: 'check-takeoff',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112',
+    set: "CB.press('RADIO|XPDR 1'); DESK.baroBy = 'hand'; DESK.qnh = 1030; for (let i = 0; i < 9000 && !(CHECK.it.now === 'takeoff' && CHECK.it.done.length > 3); i++) step(0.1)",
+    sim: 0.2,
+  },
+  {
+    name: 'check-landing',
+    query: 'from=UAAA&to=UACC&seed=3&hour=1',
+    set: "while (!(FLY.st.phase === 'APPROACH' && FLY.st.togo < 10.5)) { FLY.step(0.5); LOG.take(); } for (let i = 0; i < 4000 && !(CHECK.it.now === 'landing' && CHECK.it.done.length > 3); i++) step(0.1)",
+    sim: 0.2,
+  },
   /* breakers out: beside the panel, and on the terminal's page */
   {
     name: 'cb-wide',

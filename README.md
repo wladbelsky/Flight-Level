@@ -33,6 +33,8 @@ or take the autopilot's knobs in your own hands.
   trial: *Controllers speak*, with the voices your system has.
 - **Other aircraft**: along the airways and into the airports round you, on the map as TCAS shows them and on the radio; all airlines are
   made up.
+- **Checklists** before the start, take-off and landing: the crew goes through them on the terminal, or you tick them first; they notice what
+  you have set wrong.
 - **171 circuit breakers**, some of which matter: pull one and its instrument dies. Beside the panel on a wide screen, on the terminal
   (`SETUP`, fourth leaf) on any.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
@@ -64,6 +66,7 @@ Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a brow
 | Weather · Light | by the climate, calm or stormy · by the real sun, or always day, evening, night |
 | Rare events on a flight | never, seldom, now and then, often |
 | Other aircraft | none, on the map, or on the radio as well |
+| Checklists | on the screen, in the log only, or none |
 | My autopilot numbers steer for | how long your own numbers are flown untouched |
 | Panel lighting at night, % · The view leans after the pointer · Room for the task bar, pixels · Heights in | the picture |
 | Graphics quality | auto, low (integrated graphics, 30 fps), high |

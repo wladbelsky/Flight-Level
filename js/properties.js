@@ -298,5 +298,25 @@ const WE_PROPERTIES = {
     "value": "all"
    }
   ]
+ },
+ "checks": {
+  "order": 12,
+  "text": "Checklists",
+  "type": "combo",
+  "value": "screen",
+  "options": [
+   {
+    "label": "On the screen",
+    "value": "screen"
+   },
+   {
+    "label": "In the log only",
+    "value": "log"
+   },
+   {
+    "label": "None",
+    "value": "none"
+   }
+  ]
  }
 };
