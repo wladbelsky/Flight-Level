@@ -187,7 +187,9 @@ test('the airframe creaks in a climb and a turn, takes blows in rough air, lies 
   expect(r.oneBlow).toBeGreaterThan(0.2);
 });
 
-test('on the way in the heights are called out, each once, by a voice of this machine only', async ({ wp }) => {
+test('on the way in the heights are called out, each once, by a voice of this machine if it has one', async ({
+  wp,
+}) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
   const r = await wp.eval(async () => {
     const land = where => {
@@ -196,10 +198,10 @@ test('on the way in the heights are called out, each once, by a voice of this ma
         configurable: true,
         value: {
           getVoices: () => [
-            { name: 'Far Voice', lang: 'en-US', localService: false },
+            ...(where === 'nowhere' ? [] : [{ name: 'Far Voice', lang: 'en-US', localService: false }]),
             ...(where === 'here' ? [{ name: 'Near Voice', lang: 'en-GB', localService: true }] : []),
           ],
-          speak: u => said.push([u.text, u.voice.name]),
+          speak: u => said.push([u.text, u.voice ? u.voice.name : u.lang]),
           cancel() {},
         },
       });
@@ -227,11 +229,13 @@ test('on the way in the heights are called out, each once, by a voice of this ma
       kept = SOUND.set.voice;
     const far = land('elsewhere');
     SOUND.speak('ten');
+    const none = land('nowhere');
+    SOUND.speak('ten');
     const off = land('here');
     SOUND.set.voice = false;
     SOUND.speak('ten');
     SOUND.set.voice = kept;
-    return { near, far, off };
+    return { near, far, none, off };
   });
   expect(r.near.map(x => x[0])).toEqual([
     'one thousand',
@@ -245,7 +249,7 @@ test('on the way in the heights are called out, each once, by a voice of this ma
     'ten',
   ]);
   expect(new Set(r.near.map(x => x[1]))).toEqual(new Set(['Near Voice']));
-  expect([r.far, r.off]).toEqual([[], []]);
+  expect([r.far, r.none, r.off]).toEqual([[['ten', 'Far Voice']], [['ten', 'en-US']], []]);
 });
 
 test('the controllers speak only when that is switched on; a height goes before them', async ({ wp }) => {
@@ -389,4 +393,40 @@ test('keys and knobs click under the hand; hours flown on in a moment make no so
   expect(r.knob).toBeGreaterThan(0);
   expect(r.phase).not.toBe('PARK');
   expect(r.away).toBe(0);
+});
+
+test('the wheels are heard as they go down, on small loudspeakers too', async ({ wp }) => {
+  await wp.boot({ query: 'q=low' });
+  await wp.eval(ears);
+  await wp.page.addScriptTag({ path: 'js/data/cabin.js' });
+  const r = await wp.eval(async () => {
+    SOUND.strain = () => 0;
+    const b = await hear(14, t => {
+        const g = clamp((t - 5) / 11, 0, 1);
+        panel({
+          n1: [52, 52.3],
+          ias: 190,
+          gs: 200,
+          ra: 2600,
+          alt: 3200,
+          vs: -700,
+          flap: 15,
+          phase: 'APPROACH',
+          lever: t > 4.9 ? 1 : 0,
+          gear: t < 5 ? [0, 0, 0] : [0, 1, 2].map(i => clamp(g * 1.08 - i * 0.04, 0, 1)),
+        });
+      }),
+      // what a telephone gives back
+      c = new OfflineAudioContext(2, b.length, b.sampleRate),
+      s = c.createBufferSource(),
+      h = c.createBiquadFilter();
+    s.buffer = b;
+    h.type = 'highpass';
+    h.frequency.value = 350;
+    s.connect(h).connect(c.destination);
+    s.start();
+    const p = await c.startRendering();
+    return loud(p, 8, 13).db - loud(p, 1.5, 4.5).db;
+  });
+  expect(r).toBeGreaterThan(4);
 });

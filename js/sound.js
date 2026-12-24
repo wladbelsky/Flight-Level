@@ -50,6 +50,12 @@ const SOUND = {
     if (!this.ctx) {
       this.open(new A({ latencyHint: 'interactive' }));
       this.load();
+      // (some let a page speak only if it has once spoken at a touch)
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        speechSynthesis.speak(u);
+      }
     }
     this.wake();
   },
@@ -150,7 +156,11 @@ const SOUND = {
     V.road = this.bed('brown', { type: 'lowpass', f: 90, at: 0.6 });
     V.rain = this.bed('white', { type: 'lowpass', f: 6500, low: 1800 });
     V.rattle = this.bed('pink', { type: 'bandpass', f: 1150, q: 2.5, at: 3 });
-    V.pump = this.tone([0, 1, 0.6, 0.45, 0.3, 0.2], { cut: 700, f: 150, pan: 0.1 });
+    // the wheels (the user, 2026-12-24, let them down and heard nothing): the pump under load, the oil through its valves, and the air
+    // that roars in the well of the nose wheel, right under the cockpit, while its doors stand open
+    V.pump = this.tone([0, 1, 0.75, 0.6, 0.5, 0.35, 0.3, 0.2, 0.12], { cut: 1700, f: 120, pan: 0.1 });
+    V.oil = this.bed('pink', { type: 'bandpass', f: 1250, q: 1.1, pan: 0.15, at: 1.3 });
+    V.well = this.bed('pink', { type: 'bandpass', f: 430, q: 0.6, at: 0.4 });
     // the tanks being filled (the user, 2026-12-24): the lorry's pump, felt through the wing; the fuel in the pipes, its gurgle
     V.lorry = this.tone([0, 1, 0.7, 0.2, 0.35, 0.1, 0.12], { cut: 360, f: 49, pan: 0.5 });
     V.flow = this.bed('pink', { type: 'bandpass', f: 520, q: 0.9, pan: 0.45, at: 3.7 });
@@ -291,7 +301,12 @@ const SOUND = {
     // the motors: while something moves, and a moment longer
     const moves = (k, on) => (this.turns[k] = on ? 0.25 : Math.max(0, this.turns[k] - dt)) > 0;
     this.to(V.flaps.g, moves('flaps', Math.abs(S.flap - this.flap) > 1e-4) ? 0.02 : 0, 0.09);
-    this.to(V.pump.g, moves('pump', Math.abs(gear - this.legs) > 1e-5) ? 0.032 : 0, 0.12);
+    const legs = moves('pump', Math.abs(gear - this.legs) > 1e-5);
+    // (it labours: the pitch climbs, then sags a little with every leg)
+    this.to(V.pump.g, legs ? 0.1 : 0, legs ? 0.25 : 0.5);
+    this.to(V.pump.f, legs ? 196 + 7 * Math.sin(T * 2.3) + 4 * Math.sin(T * 5.9) : 105, legs ? 0.5 : 0.8);
+    this.to(V.oil.g, legs ? 0.055 : 0, 0.2);
+    this.to(V.well.g, ground ? 0 : q * (legs ? 0.42 : 0.13 * gear), 0.7);
     this.fuelling(dt);
     this.flap = S.flap;
     this.legs = gear;
@@ -401,6 +416,7 @@ const SOUND = {
     if (!was) return;
     if (was.air && !now.air) this.touch(FLY.st.land ? -FLY.st.land.fpm : 200);
     this.heights(S, was.ra);
+    if (now.air && now.legs.includes(0.5) && !was.legs.includes(0.5)) this.hooks();
     now.legs.forEach(
       (g, i) => g !== was.legs[i] && g !== 0.5 && this.clunk(0.5, [0, -0.5, 0.5][i], g ? [0.34, 0, 0.15][i] : 0)
     );
@@ -487,6 +503,13 @@ const SOUND = {
     this.puff({ f: 1100, q: 1, len: 0.05, g: 0.3 });
     this.hit({ f: 130, len: 0.12, g: 0.22 });
     this.puff({ f: 1700, q: 1.2, at: 0.13, len: 0.03, g: 0.22 });
+  },
+  /* the hooks let go and the doors swing out */
+  hooks() {
+    this.clunk(0.55, 0, 0.35);
+    this.puff({ f: 900, q: 0.9, len: 0.06, g: 0.35, at: 0.35 });
+    this.clunk(0.4, -0.3, 0.8);
+    this.clunk(0.4, 0.3, 0.95);
   },
   clunk(k, pan = 0, at = 0) {
     this.puff({ f: 240, q: 0.8, len: 0.14, g: 0.9 * k, at, kind: 'brown', pan, out: 'hum' });
@@ -661,7 +684,8 @@ const SOUND = {
   },
   /* ---------- the voice ---------- */
   /* The heights over the ground called out on the way in, by a voice the browser itself has: no recording of a real one is
-     free. Only a voice that lives on this machine (another would send the words away); with none it stays silent */
+     free. One that lives on this machine if there is any; else whichever the browser has: these are a dozen words that say nothing
+     of anybody (the user's telephone, 2026-12-24, was silent). Not so the controllers (`talk`) */
   CALL: {
     1000: 'one thousand',
     500: 'five hundred',
@@ -697,11 +721,12 @@ const SOUND = {
   },
   speak(text) {
     if (!this.live || !this.set.voice || CB.dead('gpws')) return;
-    const v = this.mouth();
-    if (!v) return;
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = v;
-    u.lang = v.lang;
+    if (!window.speechSynthesis) return;
+    const v = this.mouth() || speechSynthesis.getVoices().find(v => /^en/i.test(v.lang)),
+      u = new SpeechSynthesisUtterance(text);
+    // (a telephone may name no voices at all and speak all the same)
+    if (v) u.voice = v;
+    u.lang = v ? v.lang.replace('_', '-') : 'en-US';
     u.rate = 1.25;
     u.pitch = 0.8;
     u.volume = Math.min(1, this.set.deck / 70);
