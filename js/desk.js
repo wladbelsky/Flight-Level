@@ -28,6 +28,7 @@ const DESK = {
   note: '',
   page: 'LOG',
   leaf: 0, // which leaf of it
+  view: '', // what of the logbook is open: '' the sums, 'flights', 'airports', or a flight's number in the list
   pend: null, // what waits for EXEC: { say, run }
   cduDirty: true,
   wrote: -9,
@@ -56,7 +57,8 @@ const DESK = {
     const air = S.phase === 'TAKEOFF' || S.ra > 0;
     set('spd', Math.round(S.want || 0) || 110);
     set('alt', S.level || 0);
-    set('hdg', Math.round(S.hdg) || 360);
+    // (the heading's window does not flicker between two numbers)
+    if (Math.abs(NAV.turn(this.hdg, S.hdg)) > 0.8) set('hdg', Math.round(S.hdg) || 360);
     set('vs', Math.round(S.vs / 100) * 100);
     if (S.crsWant !== undefined) set('crs', Math.round(S.crsWant) || 360);
     if (this.baroBy === 'crew') set('qnh', S.qnh);
@@ -77,7 +79,7 @@ const DESK = {
       up = air && S.ra > 400,
       on = {
         autothr: air,
-        cmd: up || S.phase === 'FLARE',
+        cmd: (up || S.phase === 'FLARE') && !S.bad.includes('AP'),
         lnav: air && !app && own.hdg === null,
         hdghold: own.hdg !== null,
         vnav: up && !app && !ap.vert,
@@ -158,6 +160,7 @@ const DESK = {
       } else {
         this.page = fn[1];
         this.leaf = 0;
+        this.view = '';
         this.pend = null;
         this.note = '';
       }
@@ -176,6 +179,8 @@ const DESK = {
     const ap = FLY.st.ap || {};
     let why = '';
     if (id === 'hdghold') why = ap.hdg != null ? FLY.give('lat') : FLY.hand('hdg', this.hdg);
+    // (on the approach, "climb" can only mean: once more round)
+    else if (id === 'flch' && FLY.st.phase === 'APPROACH') why = FLY.again();
     else if (id === 'flch') why = ap.vert === 'flch' ? FLY.give('vert') : FLY.hand('alt', this.alt);
     else if (id === 'vshold')
       why = ap.vert === 'vs' ? FLY.give('vert') : FLY.hand('vs', { vs: this.vs, alt: this.alt });

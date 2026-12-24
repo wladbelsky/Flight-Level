@@ -204,8 +204,8 @@ test('rough air: the needles tremble, the lamps are lit, the flight itself stays
         real = [];
       for (let i = 0; i < 200; i++) {
         step(0.05);
-        // (what is shown beyond what is flown)
-        r.push(FLY.S.roll - FLY.st.roll);
+        // (what is shown beyond what is flown, without the little swaying of calm air)
+        r.push(FLY.S.roll - FLY.st.roll - SWAY.roll);
         real.push(FLY.st.roll);
       }
       const far = a => Math.max(...a) - Math.min(...a);

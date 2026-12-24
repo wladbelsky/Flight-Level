@@ -20,6 +20,10 @@ const PAGES = (() => {
     }
     return out;
   };
+  const MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' '),
+    day = ms => String(new Date(ms).getUTCDate()).padStart(2, '0') + ' ' + MONTHS[new Date(ms).getUTCMonth()],
+    /* so long: 4:07 */
+    hours = sec => Math.floor(sec / 3600) + ':' + String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
   const wait = (say, run) => {
     DESK.pend = { say, run };
     DESK.note = '';
@@ -93,12 +97,12 @@ const PAGES = (() => {
             { label: 'ORIGIN', m: 'DEST', l: a.icao, r: b.icao },
             { label: ATC.city(a), m: ATC.city(b), l: 'RW' + r.dep, r: 'RW' + r.arr },
             { label: 'FLIGHT', m: 'CRUISE', l: CFG.call, r: 'FL' + r.level },
-            { label: 'DISTANCE', m: 'GREAT CIRCLE', l: Math.round(r.nm) + ' NM', r: Math.round(r.gc) + ' NM' },
+            { label: 'DISTANCE', m: 'ALTERNATE', l: Math.round(r.nm) + ' NM', r: alternate() },
             {
               label: 'FUEL',
               m: 'NEXT FLIGHT',
               l: (FLY.st.fuel / 1000).toFixed(1) + ' T',
-              r: FLY.st.then || (DESK.autoNext ? 'AUTO' : 'NONE'),
+              r: FLY.st.then || FLY.st.back || (DESK.autoNext ? 'AUTO' : 'NONE'),
             },
           ],
         };
@@ -147,7 +151,7 @@ const PAGES = (() => {
           end = L[L.length - 1],
           down = (FLY.marks().find(m => m[0] === 'T/D') || [])[1],
           done = st.route.nm - st.togo,
-          burn = Math.max(0, (end.ms - st.ms) / 3600e3) * (S.ff[0] + S.ff[1]) * (S.phase === 'CLIMB' ? 0.75 : 0.95),
+          burn = (st.togo / Math.max(250, st.gs || 0)) * (S.ff[0] + S.ff[1]) * (S.phase === 'CLIMB' ? 0.75 : 0.95),
           row = (label, p) => ({
             label,
             m: p.togo.toFixed(p.togo < 100 ? 1 : 0) + ' NM',
@@ -179,21 +183,108 @@ const PAGES = (() => {
         };
       },
     },
-    /* where it has been: the whole of it comes with stage 9 */
+    /* the logbook: the sums; a key beside FLIGHTS or AIRPORTS opens the list, one beside a flight that flight */
     BOOK: {
       show() {
-        const L = [...FLY.st.seen].reverse();
+        const B = BOOK.st,
+          v = DESK.view,
+          part = L => L.slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF),
+          leaves = L => Math.max(1, Math.ceil(L.length / LEAF));
+        if (v === 'flights') {
+          const L = [...B.list].reverse();
+          return {
+            title: 'FLIGHTS',
+            n: leaves(L),
+            rows: L.length
+              ? part(L).map(f => ({
+                  label: `${day(f.off)} ${hhmm(f.off)}Z`,
+                  m: (f.goal ? 'DIVERTED' : f.had.includes('AROUND') ? 'GO-AROUND' : '') || `${f.nm} NM`,
+                  l: `<${f.from} ${f.to}`,
+                  r: `${hours((f.on - f.off) / 1000)}  ${String(f.mark).padStart(3)}`,
+                  d: f.mark >= 80 ? 'g' : f.mark >= 42 ? 'w' : 'a',
+                }))
+              : [{ label: '', l: 'NO FLIGHTS YET', c: 'd' }],
+          };
+        }
+        if (v === 'airports') {
+          const L = BOOK.airports();
+          return {
+            title: 'AIRPORTS',
+            n: leaves(L),
+            rows: part(L).map(([c, n]) => {
+              const a = NAV.find(c);
+              return {
+                label: a ? NAV.country(a.cc).toUpperCase().slice(0, 22) : '',
+                m: n > 1 ? `${n} TIMES` : '',
+                l: c,
+                r: a ? ATC.city(a) : '',
+              };
+            }),
+          };
+        }
+        const f = v !== '' && B.list[v];
+        if (f)
+          return {
+            title: `${f.from} ${f.to}`,
+            n: 1,
+            rows: [
+              { label: 'TAKE-OFF', m: 'LANDING', l: `${day(f.off)} ${hhmm(f.off)}`, r: `${hhmm(f.on)}Z` },
+              {
+                label: 'IN THE AIR',
+                m: 'FUEL',
+                l: `${hours((f.on - f.off) / 1000)}  ${f.nm} NM`,
+                r: (f.fuel / 1000).toFixed(1) + ' T',
+              },
+              { label: 'TOUCHDOWN', m: 'SPEED', l: `${f.fpm} FPM`, r: `${f.kt} KT` },
+              { label: 'FROM THE THRESHOLD', m: 'OFF THE MIDDLE', l: `${f.u} M`, r: `${Math.abs(f.off0)} M` },
+              {
+                label: f.goal ? `INSTEAD OF ${f.goal}` : 'MARK',
+                l: `${f.mark}  ${LOGBOOK.word(f.mark)}`.slice(0, 15),
+                r: f.had.length ? (EVENTS.SHORT[f.had[f.had.length - 1]] || '').slice(0, 13) : '',
+                d: 'a',
+              },
+            ],
+          };
+        const lands = new Set(Object.keys(B.ap).map(c => (NAV.find(c) || {}).cc)),
+          b = B.best;
         return {
           title: 'LOGBOOK',
-          n: Math.max(1, Math.ceil(L.length / LEAF)),
-          rows: L.length
-            ? L.slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF).map(c => ({
-                label: NAV.country(NAV.find(c).cc).toUpperCase().slice(0, 26),
-                l: c,
-                r: ATC.city(NAV.find(c)),
-              }))
-            : [{ label: '', l: 'NO LANDINGS YET', c: 'd' }],
+          n: 1,
+          rows: [
+            { label: 'FLIGHTS', m: 'HOURS', l: '<' + B.n, r: hours(B.sec) },
+            { label: 'AIRPORTS', m: 'COUNTRIES', l: '<' + Object.keys(B.ap).length, r: String(lands.size) },
+            { label: 'DISTANCE', m: 'FUEL', l: `${Math.round(B.nm)} NM`, r: `${Math.round(B.fuel / 1000)} T` },
+            { label: 'GO-AROUNDS', m: 'DIVERSIONS', l: String(B.around), r: String(B.away) },
+            b
+              ? {
+                  label: 'BEST LANDING',
+                  m: 'ON THE WHOLE',
+                  l: `<${b.to} ${b.fpm} FPM`,
+                  r: String(Math.round(B.marks / B.n)),
+                }
+              : { label: '', l: 'NO LANDINGS YET', c: 'd' },
+          ],
         };
+      },
+      key(side, i) {
+        const open = v => {
+            DESK.view = v;
+            DESK.leaf = 0;
+          },
+          L = BOOK.st.list,
+          v = DESK.view;
+        if (v === 'flights') {
+          const k = L.length - 1 - (DESK.leaf * LEAF + i);
+          if (k >= 0) open(k);
+        } else if (v === '') {
+          if (i === 0 && L.length) open('flights');
+          else if (i === 1) open('airports');
+          else if (i === 4 && BOOK.st.best) {
+            // (it may be older than the list)
+            const k = L.findIndex(f => f.off === BOOK.st.best.off);
+            if (k >= 0) open(k);
+          }
+        }
       },
     },
     SETUP: {
@@ -204,9 +295,9 @@ const PAGES = (() => {
           [
             { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
             {
-              label: 'FLIGHT SPEED',
-              m: 'ABOVE FL100',
-              l: '<' + (CFG.timeScale === 1 ? 'REAL TIME' : CFG.timeScale + ' TIMES'),
+              label: 'THE WAY AT CRUISE',
+              m: 'TIME IS REAL',
+              l: '<' + (CFG.pack === 1 ? 'FULL LENGTH' : CFG.pack + ' TIMES SHORTER'),
             },
             {
               label: 'WEATHER',
@@ -219,6 +310,11 @@ const PAGES = (() => {
             { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
             { label: 'CHOSEN AFTER', m: 'ON THE STAND', l: '<' + CFG.rest / 60 + ' MIN' },
             { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
+            {
+              label: 'THINGS HAPPEN',
+              m: 'NEXT FLIGHT ON',
+              l: '<' + { never: 'NEVER', rare: 'SELDOM', usual: 'NOW AND THEN', often: 'OFTEN' }[CFG.often],
+            },
           ],
           [
             { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
@@ -248,18 +344,29 @@ const PAGES = (() => {
           if (i === 0) choose('autonext', !DESK.autoNext);
           else if (i === 1) choose('turnround', next(['2', '5', '10', '20', '40', '60'], String(CFG.rest / 60)));
           else if (i === 2) choose('nextspan', next(Object.keys(SPAN), CFG.span));
+          else if (i === 3) choose('events', next(Object.keys(EVENTS.OFTEN), CFG.often));
         } else if (i === 0) {
           // (what is typed becomes the callsign; nothing typed: how it is done)
           if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');
           choose('callsign', DESK.pad.trim());
           DESK.pad = '';
-        } else if (i === 1) choose('timescale', next(['1', '5', '20', '60'], String(CFG.timeScale)));
+        } else if (i === 1) choose('timescale', next(['1', '5', '20', '60'], String(CFG.pack)));
         else if (i === 2) choose('weather', next(['climate', 'calm', 'stormy'], WEATHER.mood));
         else if (i === 3) choose('daytime', next(['sun', 'day', 'evening', 'night'], light()));
         else if (i === 4) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
       },
     },
   };
+  /* where it would land if not there: looked for anew every half minute */
+  const other = { key: '', at: -99, is: '' };
+  function alternate() {
+    if (other.key !== FLY.st.to || Math.abs(T - other.at) > 30) {
+      other.key = FLY.st.to;
+      other.at = T;
+      other.is = FLY.alternate() || 'NONE';
+    }
+    return other.is;
+  }
   /* the weather: where it goes, where it came from, here */
   function wx() {
     const st = FLY.st,

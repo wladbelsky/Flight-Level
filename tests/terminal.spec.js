@@ -94,13 +94,13 @@ test('a setting changed on the panel stands over Wallpaper Engine’s, till that
   await wp.boot({ we: true });
   await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
   await press(wp, 'fnSETUP', 'lskL2', 'fnNEXT', 'lskL1');
-  expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
+  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([5, false]);
   await p.reload();
   await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
   await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
-  expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
+  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([5, false]);
   await wp.eval(() => __t.props({ timescale: '20' }));
-  expect(await wp.eval(() => CFG.timeScale)).toBe(20);
+  expect(await wp.eval(() => CFG.pack)).toBe(20);
 });
 
 test('the flight is kept, and flown on for the time it was closed', async ({ wp, page: p }) => {
@@ -276,4 +276,109 @@ test('weather and light are set on SETUP; the weather is told on PROG', async ({
   const p = await page(wp);
   expect(p.rows.length).toBe(5);
   expect(p.rows.join(' ')).not.toMatch(/undefined|NaN/);
+});
+
+test('the very first flight waits as long as every other; a shorter pause counts at once', async ({ wp }) => {
+  await wp.boot({ query: 'seed=3' });
+  await wp.sim(2);
+  expect(await wp.eval(() => [FLY.st.phase, FLY.st.to, Math.round(FLY.S.rest), CDU.last.note])).toEqual([
+    'PARK',
+    null,
+    598,
+    'AUTO FLIGHT IN 10 MIN',
+  ]);
+  await wp.eval(() => choose('turnround', '2'));
+  await wp.sim(2);
+  expect(await wp.eval(() => Math.round(FLY.S.rest))).toBe(118);
+});
+
+test('the logbook: flights are written into it, opened, kept; each page of it is whole', async ({ wp, page: p }) => {
+  await wp.boot({ query: 'seed=3' });
+  await press(wp, 'fnBOOK');
+  expect((await page(wp)).rows[4]).toBe('NO LANDINGS YET');
+  const fly = to =>
+    wp.eval(to => {
+      choose('events', 'often');
+      DESK.autoNext = false;
+      follow(0);
+      const why = FLY.go(to);
+      for (let i = 0; i < 30000 && !(FLY.st.phase === 'PARK' && !FLY.st.to); i++) {
+        FLY.step(1);
+        FLY.st.auto = false;
+        LOG.take();
+      }
+      FLY.st.back = null;
+      return why;
+    }, to);
+  expect(await fly('UACC')).toBe('');
+  await fly('UATE');
+  await fly('UAAA');
+  await press(wp, 'fnBOOK');
+  let v = await page(wp);
+  expect(v.rows[0]).toMatch(/^<3 \| \d:\d\d$/);
+  expect(v.rows.join(' ')).not.toMatch(/undefined|NaN/);
+  await press(wp, 'lskL1');
+  v = await page(wp);
+  expect(v.title).toBe('FLIGHTS');
+  expect(v.rows.length).toBe(3);
+  expect(v.rows[2]).toMatch(/^<UAAA \w{4} \| \d:\d\d +\d+$/);
+  await press(wp, 'lskL3');
+  v = await page(wp);
+  expect(v.title).toMatch(/^UAAA \w{4}$/);
+  expect(v.rows[2]).toMatch(/^-\d+ FPM \| \d+ KT$/);
+  expect(v.rows.every(r => r.replace(' | ', '').length <= 28)).toBe(true);
+  // the key itself goes back to the sums
+  await press(wp, 'fnBOOK', 'lskL2');
+  expect((await page(wp)).title).toBe('AIRPORTS');
+  await press(wp, 'fnBOOK');
+  expect((await page(wp)).title).toBe('LOGBOOK');
+  const marks = await wp.eval(() => LOG.lines.filter(l => /^LANDING \d+ OF 100: [A-Z ]+$/.test(l.text)).length);
+  expect(marks).toBe(3);
+  await p.reload();
+  await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+  expect(await wp.eval(() => BOOK.st.n)).toBe(3);
+});
+
+test('what happens is seen: lamps, the hold on the map, the alternate on RTE, FL CH goes round', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&events=usual' });
+  const until = cond =>
+    wp.eval(cond => {
+      const f = new Function('return ' + cond);
+      for (let i = 0; i < 40000 && !f(); i++) {
+        FLY.step(0.5);
+        LOG.take();
+      }
+      return !!f();
+    }, cond);
+  const lit = () => wp.eval(() => ['engfail', 'ap', 'config', 'hyd', 'doors'].filter(k => LAMPS.byId[k].on > 0));
+  await wp.eval(() => {
+    FLY.st.fate = [
+      { k: 'FLAME', x: 0.5, i: 0, sec: 100 },
+      { k: 'HOLDING', x: 0.5, i: 0, sec: 1 },
+    ];
+  });
+  expect(await until("FLY.S.bad.includes('FLAME') && FLY.st.bad[0].left < 80")).toBe(true);
+  await wp.sim(1);
+  expect(await lit()).toEqual(['engfail']);
+  await press(wp, 'fnRTE');
+  expect((await page(wp)).rows[3]).toMatch(/ NM \| [A-Z]{4}$/);
+  expect(await until("FLY.st.route.pts[FLY.st.leg].kind === 'lap'")).toBe(true);
+  await wp.sim(1);
+  await press(wp, 'fnLEGS');
+  expect(await wp.eval(() => PAGES.ALL.LEGS.show().rows[0].label)).toMatch(/HOLD$/);
+  expect(await until("FLY.st.phase === 'APPROACH' && FLY.st.togo < 5")).toBe(true);
+  await press(wp, 'flch');
+  await wp.sim(1);
+  expect(await wp.eval(() => [FLY.st.phase, FLY.st.miss, DESK.note])).toEqual(['CLIMB', 1, '']);
+});
+
+test('how often things happen is set on SETUP', async ({ wp }) => {
+  await wp.boot({ query: 'seed=3' });
+  await press(wp, 'fnSETUP', 'fnNEXT');
+  expect((await page(wp)).rows[3]).toBe('<NOW AND THEN');
+  await press(wp, 'lskL4');
+  await wp.sim(0.2);
+  expect(await wp.eval(() => [CFG.often, FLY.st.often])).toEqual(['often', 'often']);
+  await press(wp, 'lskL4');
+  expect((await page(wp)).rows[3]).toBe('<NEVER');
 });

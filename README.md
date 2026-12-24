@@ -1,7 +1,7 @@
 # Flight Level
 
 The instrument panel of an airliner as a live wallpaper for Wallpaper Engine: dials, a map, a terminal with its keyboard.
-**In the making** — it flies by itself between real airports along real airways; type an airport's code on the keys and press EXEC, on the ground or in the air; the terminal's pages show the route, the legs, the runways, the settings.
+**In the making** — it flies by itself between real airports along real airways; type an airport's code on the keys and press EXEC, on the ground or in the air; the terminal's pages show the route, the legs, the runways, a logbook, the settings. There is weather, and now and then something happens: a hold, a go-around, another airport, a fault.
 
 **Not for real navigation.** This is entertainment.
 

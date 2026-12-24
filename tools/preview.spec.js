@@ -6,50 +6,61 @@ const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
 
 /* `until`: the flight is flown on till this is so; `set`: what is set on the panel then */
-const T = 'from=EDDF&to=LEMD&seed=4&';
+const T = 'from=EGLL&to=LIRF&seed=4&events=usual&',
+  fate = (...k) => `FLY.st.fate = ${JSON.stringify(k.map(k => ({ x: 0.5, i: 1, sec: k === 'GEAR' ? 1e9 : 120, k })))}`,
+  // (as many flights as have been flown by then)
+  book = `for (const c of ['LFPG', 'LEMD', 'GMMN', 'LEBL', 'LIRF', 'LGAV', 'LTFM', 'UBBB', 'UAAA', 'UACC', 'UUEE']) {
+    FLY.st.often = 'often'; FLY.go(c); FLY.st.often = 'often';
+    for (let i = 0; i < 40000 && !(FLY.st.phase === 'PARK' && !FLY.st.to); i++) { FLY.st.auto = false; FLY.step(1); LOG.take(); }
+    FLY.st.back = null;
+  }`;
 const SHOTS = [
   {
-    name: 'wx-storms',
-    query: 'from=VTBS&to=WSSS&seed=4&hour=16.4&rel=114',
-    before: "WEATHER.mood = 'stormy'",
-    until: "FLY.st.route.pts.some(p => p.kind === 'round') && FLY.S.storm && FLY.S.storm.nm < 38",
-    nd: 5,
-  },
-  {
-    name: 'wx-lightning',
-    query: 'from=VTBS&to=WSSS&seed=4&hour=1',
-    before: "WEATHER.mood = 'stormy'",
-    until: "FLY.S.storm && FLY.S.storm.nm < 24 && FLY.st.phase !== 'PARK' && FLY.S.alt > 20000",
-    set: "DESK.press('fnPROG'); DESK.leaf = 1",
-    last: 'LIGHT.flash(0.8, 1)',
-    nd: 4,
-  },
-  {
-    name: 'wx-cloud',
-    query: T + 'hour=14&rel=114',
-    until: "FLY.st.phase === 'DESCENT' && FLY.S.alt < 14000",
-    last: 'LIGHT.set({ el: 40, rel: 114, veil: 1 })',
-  },
-  {
-    name: 'wx-rain',
-    query: 'from=EHAM&to=EGPH&seed=4&hour=12&rel=110',
-    before: 'const was = WEATHER.sky; WEATHER.sky = (a, b, c) => ({ ...was(a, b, c), rain: 0.75 })',
-    until: "FLY.st.phase === 'CLIMB' && FLY.S.alt > 6000",
-    sim: 9,
+    name: 'ev-hold',
+    query: T + 'hour=16.4&rel=114',
+    before: 'FLY.st.fate = [{ k: "HOLDING", x: 0.9, i: 0, sec: 1 }]',
+    until: "FLY.st.route.pts[FLY.st.leg].kind === 'lap' && FLY.st.route.pts[FLY.st.leg - 1].kind === 'lap'",
     nd: 3,
   },
   {
-    name: 'wx-stand',
-    query: 'from=EHAM&seed=4&hour=18.35&rel=110',
-    set: 'FLY.st.wait = 512; for (let i = 0; i < 3; i++) { FLY.step(1); LOG.take(); }',
+    name: 'ev-goaround',
+    query: T + 'hour=18.35&rel=110',
+    before: fate('GEAR'),
+    until: "FLY.st.miss && FLY.st.phase === 'CLIMB' && FLY.st.t > 32",
+    nd: 2,
   },
   {
-    name: 'wx-phone',
-    query: 'from=EDDF&to=LEMD&seed=4&hour=16.4&rel=114&q=low',
-    w: 412,
-    h: 860,
-    until: "FLY.st.phase === 'CRUISE'",
-    last: 'CAM.zoom(2.4, 330, 380, 206, 380)',
+    name: 'ev-gear',
+    query: T + 'hour=1',
+    before: fate('GEAR'),
+    until: "FLY.S.bad.includes('GEAR') && FLY.S.ra < 1500",
+    nd: 1,
+  },
+  {
+    name: 'ev-flameout',
+    query: T + 'hour=1',
+    before: fate('FLAME'),
+    until: "FLY.S.bad.includes('FLAME') && FLY.st.bad[0].left < 70",
+  },
+  {
+    name: 'ev-divert',
+    query: 'from=UAAA&to=UACC&seed=4&events=usual&hour=14&rel=114',
+    before: fate('CLOSED'),
+    until: 'FLY.st.goal && FLY.st.ms - (window.t0 = window.t0 || FLY.st.ms) > 50e3',
+    set: "DESK.press('fnLOG')",
+    nd: 4,
+  },
+  {
+    name: 'book-sums',
+    query: 'from=EGLL&seed=4&events=often&hour=16.4&rel=114',
+    before: book,
+    set: "DESK.press('fnBOOK')",
+  },
+  {
+    name: 'book-flights',
+    query: 'from=EGLL&seed=4&events=often&hour=1',
+    before: book,
+    set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
 ];
 for (const s of SHOTS)

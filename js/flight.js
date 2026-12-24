@@ -46,6 +46,15 @@ const FLIGHT = (() => {
     return g + 50 * LEVEL + (d - d1 - LEVEL) * 325;
   }
 
+  /* the miles before the threshold at which that profile comes to a height */
+  function topOf(ft, e) {
+    const cap = e + OVER + GLIDE * ROUTE.GLIDE,
+      [d1, g] = gate(e);
+    if (ft <= cap) return ROUTE.GLIDE;
+    if (ft <= g) return 10 + (ft - cap) / 300;
+    return ft <= g + 50 * LEVEL ? d1 + (ft - g) / 50 : d1 + LEVEL + (ft - g - 50 * LEVEL) / 325;
+  }
+
   function create(o = {}) {
     const events = [],
       say = (k, data = {}) => events.push({ k, ms: st.ms, ...data });
@@ -77,7 +86,15 @@ const FLIGHT = (() => {
       s: 0, // metres along the way on the ground
       pause: 0,
       stop: 0,
+      pack: o.pack || 1, // at cruise a mile counts for so many
+      often: o.often || 'never', // how often something happens (js/events.js)
+      fate: [], // what will, on this flight
+      bad: [], // the faults there are now: { k, left (s), i }
+      had: [], // what has happened, for the logbook
+      miss: 0, // landings broken off here
     };
+    // (a flight kept before there were such things)
+    for (const k of ['fate', 'bad', 'had']) if (!Array.isArray(st[k])) st[k] = [];
     const S = {};
     let W = null, // the way on the ground, made again from `st` when it is not there
       R = null, // the route's airports and runways' ends
@@ -92,6 +109,7 @@ const FLIGHT = (() => {
     const phase = p => {
       st.phase = p;
       st.t = 0;
+      if (p === 'APPROACH') st.min = false;
       say(p);
     };
     const ends = () => {
@@ -110,6 +128,56 @@ const FLIGHT = (() => {
       return R;
     };
     const mass = () => st.kg + st.fuel;
+    /* ---------- the way made shorter ---------- */
+    /* `st.pack`: at cruise a mile counts for so many (js/core.js: CFG.pack). Time stays what it is, and so does all one sees of the
+       flying; only the ground goes by faster, `st.k` times just now: it swells after the climb and is 1 again where the descent
+       or a hold begins. The fuel goes by the miles. */
+    const SWELL = 3; // nm: how it dies away
+    /* how far ahead that ends */
+    function cruiseLeft() {
+      const h = laps(),
+        P = st.route.pts,
+        down = high() - topOf(st.route.level * 100, ends().arr.elev);
+      return h ? Math.min(down, st.togo - (P[P.length - 1].nm - P[h.a - 1].nm)) : down;
+    }
+    function packed(dt) {
+      const most = st.pack || 1,
+        k = st.k || 1;
+      if (st.phase !== 'CRUISE' || most <= 1 || st.miss || (st.ap && (st.ap.hdg !== null || st.ap.vert))) return 1;
+      const room = 1 + Math.max(0, cruiseLeft() - 5) / SWELL;
+      return Math.max(1, Math.min(most, room, k + (0.04 + k * 0.09) * dt));
+    }
+    /* so many miles from here: how long, hours. The climb, the cruise (made shorter), the way down at the speeds usual there */
+    function lasts(nm) {
+      const top = st.route.level * 100,
+        air = S.ra > 0,
+        climbing = !air || st.phase === 'CLIMB',
+        cruising = climbing || st.phase === 'CRUISE',
+        V = climbing
+          ? AIR.tas(Math.min(AIR.ias(0.8, top), top < 10000 ? 250 : 300), top) + (air ? st.gs - st.tas : 0)
+          : Math.max(120, st.gs),
+        most = st.miss ? 1 : st.pack || 1,
+        left = high(),
+        up = climbing ? Math.min(nm, (Math.max(0, top - st.alt) / 1900 / 60) * V * 0.8) : 0,
+        end = cruising ? cruiseLeft() : 0,
+        level = Math.max(0, Math.min(nm, end) - up);
+      let t = up / (V * 0.8) + level / V / most;
+      if (level > 0 && most > 1) t += (SWELL * Math.log(most) * (nm > end ? 2 : 1)) / V;
+      // down: from so far out to so near
+      let a = Math.max(0, left - up - level);
+      const b = Math.max(0, left - nm);
+      for (const [d, kt] of [
+        [70, 400],
+        [28, 290],
+        [12, 215],
+        [0, 150],
+      ])
+        if (a > Math.max(b, d)) {
+          t += (a - Math.max(b, d)) / Math.min(kt, Math.max(V, 150));
+          a = Math.max(b, d);
+        }
+      return t;
+    }
 
     /* the stand it is parked at: its place */
     function park() {
@@ -148,8 +216,16 @@ const FLIGHT = (() => {
       const b = apt(code);
       if (!b) return 'NOT IN DATA BASE';
       if (st.to === b.icao) return 'ALREADY GOING THERE';
-      if (AIRBORNE.includes(st.phase)) return reroute(b);
-      if (['PARK', 'PUSH', 'TAXI'].includes(st.phase)) return plan(b);
+      if (AIRBORNE.includes(st.phase)) {
+        const why = reroute(b);
+        if (!why) st.back = st.goal = null;
+        return why;
+      }
+      if (['PARK', 'PUSH', 'TAXI'].includes(st.phase)) {
+        const why = plan(b);
+        if (!why) st.back = st.goal = st.tried = null;
+        return why;
+      }
       if (NAV.dist(ends().b.lat, ends().b.lon, b.lat, b.lon) < 40) return 'TOO NEAR';
       st.then = b.icao;
       say('THEN', { to: b.icao });
@@ -197,6 +273,10 @@ const FLIGHT = (() => {
         if (o.quick) st.fuel = st.load;
         st.wait = o.quick ? Math.min(st.wait, 1) : Math.max(25, need / st.pump + 12);
         if (need > 100) say('FUEL', { kg: st.load });
+        st.fate = EVENTS.plan(stream(st.seed * 6151 + st.trip * 3571), st.often, r.nm);
+        st.bad = [];
+        st.had = [];
+        st.miss = 0;
       }
       say(moving ? 'CHANGE' : 'ROUTE', { to: b.icao, text: r.text });
       return '';
@@ -226,7 +306,8 @@ const FLIGHT = (() => {
         level = change.level || st.route.level;
       if (profile(nm, to.elev) < st.alt - 3500) return 'TOO HIGH, TOO NEAR';
       if (PLANE.fuelFor(nm, tailwind(pts, nm, level)) - 4000 > st.fuel) return 'NOT ENOUGH FUEL';
-      Object.assign(st.route, { mid: true, nm, pts: slim(pts) }, change);
+      // (the ground under it from here on: from what it is now to the airport's)
+      Object.assign(st.route, { mid: true, nm, pts: slim(pts), low: st.ground }, change);
       st.to = st.route.to;
       st.leg = 1;
       st.togo = nm;
@@ -264,7 +345,6 @@ const FLIGHT = (() => {
         air = S.ra > 0,
         from = air ? st.leg : 1,
         done = air ? st.route.nm - st.togo : 0,
-        gs = Math.max(air ? st.gs : 0, 250),
         // (a climb as steep as it is now, or as usual)
         up = air && st.vs > 300 ? (st.vs * 60) / st.gs : 210;
       return P.slice(from).map((p, k) => {
@@ -280,9 +360,8 @@ const FLIGHT = (() => {
           crs: Math.round(NAV.magnetic(NAV.bearing(q.lat, q.lon, p.lat, p.lon), q.lat, q.lon)) || 360,
           nm: air && !k ? ahead : p.nm - P[i - 1].nm,
           togo: ahead,
-          ft:
-            p.kind === 'land' ? e : Math.min(profile(st.route.nm - p.nm, e), st.route.level * 100, st.alt + ahead * up),
-          ms: st.ms + (ahead / gs) * 3600e3 + (air ? 0 : 900e3),
+          ft: p.kind === 'land' ? e : Math.min(profile(low(i), e), st.route.level * 100, st.alt + ahead * up),
+          ms: st.ms + lasts(ahead) * 3600e3 + (air ? 0 : 900e3),
         };
       });
     }
@@ -320,9 +399,13 @@ const FLIGHT = (() => {
       const r = st.run[i];
       if (r < 1) {
         // coming to life, or running down
-        st.n1[i] = PLANE.IDLE.ground * r;
+        const n = PLANE.IDLE.ground * r;
+        st.n1[i] = st.n1[i] > n + 1 ? st.n1[i] + (n - st.n1[i]) * (1 - Math.exp(-dt / 4)) : n;
         return;
       }
+      // (too hot: it is not asked for so much)
+      const hot = amiss('HOT');
+      if (hot && hot.i === i) want = Math.min(want, 78);
       const slow = st.n1[i] < 45 ? 2.6 : 1.1;
       st.n1[i] += hold((want - st.n1[i]) * (1 - Math.exp(-dt / slow)), -14 * dt, 11 * dt);
     }
@@ -345,6 +428,8 @@ const FLIGHT = (() => {
         st.leg++;
         say('PASS', { name: b.name });
         if (b.kind === 'round') say('WXCLEAR', { name: c.name });
+        if (c.kind === 'lap' && b.kind !== 'lap') say('INHOLD', { name: b.name });
+        if (c.kind === 'lap' && P[st.leg + 1].kind !== 'lap') say('LEAVE', { name: c.name, next: P[st.leg + 1].name });
         [a, b] = [b, c];
         [x, al] = NAV.offWay(st.lat, st.lon, a.lat, a.lon, b.lat, b.lon);
         len = b.nm - a.nm;
@@ -403,7 +488,7 @@ const FLIGHT = (() => {
     function hand(what, v) {
       if (['APPROACH', 'FLARE'].includes(st.phase)) return 'ON APPROACH';
       if (!AIRBORNE.includes(st.phase)) return 'ONLY IN FLIGHT';
-      if (st.togo < 34) return 'ON APPROACH';
+      if (high() < 34) return 'ON APPROACH';
       const ap = st.ap || (st.ap = { hdg: null, vert: null, alt: 0, vs: 0, spd: null, t: 0 });
       ap.t = 0;
       if (what === 'hdg') ap.hdg = v;
@@ -458,7 +543,7 @@ const FLIGHT = (() => {
           pts = through([{ name: 'XF' + e.id, lat, lon, via: '', kind: 'way' }, ...fin]),
           nm = pts[pts.length - 1].nm;
         if (profile(nm, e.elev) < st.alt - 3500 && out < 115) continue;
-        Object.assign(st.route, { mid: true, nm, pts: slim(pts) });
+        Object.assign(st.route, { mid: true, nm, pts: slim(pts), low: st.ground });
         st.leg = 1;
         st.togo = nm;
         return;
@@ -467,10 +552,10 @@ const FLIGHT = (() => {
     /* up, level or down: whichever the plan wants from here */
     function level() {
       const e = ends().arr.elev;
-      if (profile(st.togo, e) < st.alt - 3500) stretch();
+      if (profile(high(), e) < st.alt - 3500) stretch();
       if (st.alt > st.route.level * 100 + 300) st.route.level = Math.min(430, Math.ceil(st.alt / 1000) * 10);
       const top = st.route.level * 100;
-      phase(profile(st.togo, e) < st.alt + 300 ? 'DESCENT' : st.alt < top - 300 ? 'CLIMB' : 'CRUISE');
+      phase(profile(high(), e) < st.alt + 300 ? 'DESCENT' : st.alt < top - 300 ? 'CLIMB' : 'CRUISE');
     }
     /* ---------- the weather on the way ---------- */
     const CLEAR = 8; // nm kept from a storm's edge
@@ -487,7 +572,7 @@ const FLIGHT = (() => {
         for (let d = Math.ceil(a.nm / 4) * 4; d < Math.min(b.nm, RADAR); d += 4) {
           const [la, lo] = NAV.onward(a.lat, a.lon, brg, d - a.nm);
           for (const s of list) {
-            const [p, q] = WEATHER.place(s.s, st.ms + (d / gs) * 3600e3);
+            const [p, q] = WEATHER.place(s.s, st.ms + ((d / gs) * 3600e3) / (st.k || 1));
             if (NAV.dist(la, lo, p, q) > s.r + off) continue;
             if (!out.in) Object.assign(out, { at: d, s, brg, p, q });
             out.in++;
@@ -499,8 +584,9 @@ const FLIGHT = (() => {
     }
     /* a storm on the way is flown round, on the side that costs less; with no way round it goes through */
     function around() {
-      if ((st.ap && (st.ap.hdg !== null || st.ap.vert)) || st.togo < 75) return;
-      if (st.alt - st.ground < 7000 || st.ms - (st.rounded || 0) < 200e3) return;
+      if ((st.ap && (st.ap.hdg !== null || st.ap.vert)) || high() < 75 || st.route.pts.some(p => p.kind === 'lap'))
+        return;
+      if (st.alt - st.ground < 7000 || st.ms - (st.rounded || 0) < 200e3 / (st.k || 1)) return;
       const top = Math.max(st.alt, st.phase === 'CLIMB' ? Math.min(st.route.level * 100, st.alt + 15000) : 0),
         list = WEATHER.storms(st.lat, st.lon, RADAR + 90, st.ms).filter(s => s.force > 0.25 && s.top > top - 1500);
       if (!list.length) return;
@@ -543,6 +629,251 @@ const FLIGHT = (() => {
       if (e && e !== arr && nose(arr) < -5) reroute(b, e, 'RUNWAY');
     }
 
+    /* ---------- in the hold ---------- */
+    /* Round and round at a point of the route: laps of four corners (kind `lap`), each turned in by a quarter, so that a
+       racetrack comes of it. While they last the height is that of the point: they do not count as miles to come down in.
+       → { a, z }: the first and last of the corners still ahead, or null */
+    function laps() {
+      const P = st.route.pts;
+      let a = -1,
+        z = -1;
+      for (let i = st.leg; i < P.length; i++)
+        if (P[i].kind === 'lap') {
+          if (a < 0) a = i;
+          z = i;
+        }
+      return a < 0 ? null : { a, z };
+    }
+    /* the miles to go that count for the height: here, and at the route's point i */
+    function high() {
+      const h = st.route && laps(),
+        P = st.route && st.route.pts;
+      if (!h) return st.togo;
+      return P[st.leg].kind === 'lap' ? P[P.length - 1].nm - P[h.z].nm : st.togo - (P[h.z].nm - P[h.a - 1].nm);
+    }
+    function low(i) {
+      const h = laps(),
+        P = st.route.pts,
+        d = P[P.length - 1].nm - P[i].nm;
+      if (!h || i > h.z) return d;
+      return i >= h.a ? P[P.length - 1].nm - P[h.z].nm : d - (P[h.z].nm - P[h.a - 1].nm);
+    }
+    /* slow enough for it: in it and some miles before */
+    function lapping() {
+      const P = st.route.pts,
+        p = P[st.leg];
+      return (
+        p.kind === 'lap' ||
+        (P[st.leg + 1] && P[st.leg + 1].kind === 'lap' && st.togo - (P[P.length - 1].nm - p.nm) < 14)
+      );
+    }
+    const lapSpeed = ft => (ft < 14000 ? 230 : 255);
+    /* sent into it, `n` times round: at the last good point before the approach, else 42 miles before the runway */
+    function holding(n) {
+      const P = st.route.pts,
+        end = P[P.length - 1].nm,
+        done = end - st.togo,
+        e = ends().arr.elev;
+      if (laps()) return false;
+      let k = -1,
+        best = 16;
+      for (let i = st.leg; i < P.length - 3; i++) {
+        const off = Math.abs(end - P[i].nm - 47);
+        if (P[i].kind === 'way' && P[i].nm - done > 14 && off < best) [k, best] = [i, off];
+      }
+      const pts = P.map(p => ({ ...p }));
+      if (k < 0) {
+        const i = P.findIndex(p => ['downwind', 'final'].includes(p.kind)),
+          at = Math.min(end - 42, P[i].nm - 4);
+        k = P.findIndex(p => p.nm > at);
+        if (k < st.leg || at - done < 14) return false;
+        const a = P[k - 1],
+          [lat, lon] = NAV.onward(a.lat, a.lon, NAV.bearing(a.lat, a.lon, P[k].lat, P[k].lon), at - a.nm);
+        pts.splice(k, 0, { name: 'D' + Math.round(end - at), lat, lon, via: '', kind: 'way', nm: at });
+      }
+      const f = pts[k],
+        a = pts[k - 1],
+        crs = (NAV.bearing(f.lat, f.lon, a.lat, a.lon) + 180) % 360,
+        ft = Math.min(profile(pts[pts.length - 1].nm - f.nm, e), st.route.level * 100),
+        tas = AIR.tas(lapSpeed(ft), ft) * 1.06,
+        r = (tas * KT) ** 2 / (G * Math.tan(BANK * 0.85 * RAD)) / NM,
+        long = 2 * r + tas / 65,
+        to = (p, brg, nm) => {
+          const [lat, lon] = NAV.onward(p.lat, p.lon, brg, nm);
+          return { name: f.name, lat, lon, via: 'HOLD', kind: 'lap' };
+        },
+        A = to(f, crs + 90, 2 * r),
+        B = to(A, crs + 180, long),
+        C = to(f, crs + 180, long),
+        round = 4 * r + 2 * long,
+        more = [];
+      if (PLANE.fuelFor(st.togo + n * round) - 6500 > st.fuel) return false;
+      for (let i = 0; i < n; i++) more.push(A, B, C, { ...f, via: 'HOLD', kind: 'lap' });
+      pts.splice(k + 1, 0, ...more.map(p => ({ ...p })));
+      let nm = pts[k].nm;
+      for (let i = k + 1; i < pts.length; i++)
+        pts[i].nm = nm += NAV.dist(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
+      Object.assign(st.route, { nm, pts: slim(pts), turn: r });
+      st.togo = nm - done;
+      // (the corners are cut)
+      say('HOLDING', { name: f.name, till: st.ms + ((f.nm - done) / 330 + (n * (round - 1.7 * r)) / tas) * 3600e3 });
+      return true;
+    }
+
+    /* ---------- another airport than was meant ---------- */
+    const fog = a => EVENTS.sight(WEATHER.sky(a.lat, a.lon, st.ms));
+    /* those that would do, the best first, looked for round a place */
+    const others = (lat, lon, nm = 450) =>
+      NAV.nearAirports(lat, lon, nm)
+        .map(([i, d]) => [NAV.airports[i], d])
+        .filter(([a]) => a.sched && a.icao !== st.to && fog(a) > 500)
+        .map(([a, d]) => [a, (d + 25) * (a.sched === 2 ? 1 : 1.35)])
+        .sort((a, b) => a[1] - b[1])
+        .map(([a]) => a);
+    /* the airport it would go to if it could not land where it is going */
+    function alternate() {
+      if (!st.to) return '';
+      const b = apt(st.to),
+        a = others(b.lat, b.lon).find(a => NAV.dist(a.lat, a.lon, b.lat, b.lon) > 40);
+      return a ? a.icao : '';
+    }
+    function divert(why, lat = st.lat, lon = st.lon) {
+      const goal = st.to;
+      for (const a of others(lat, lon).slice(0, 14)) {
+        if (reroute(a, null, '')) continue;
+        st.ap = null;
+        st.miss = 0;
+        // from there it goes on to where it was going, but no third time into the same fog; one's own choice goes before
+        st.goal = st.goal || goal;
+        st.back = st.then || (why === 'FOG' && st.tried === st.goal) ? null : st.goal;
+        // (so near that it is as good as there)
+        const g = st.back && apt(st.back);
+        if (g && NAV.dist(a.lat, a.lon, g.lat, g.lon) < 60) st.back = null;
+        st.had.push(why);
+        say('ALTERNATE', { why, to: a.icao, goal, name: st.route.pts[1].name, arr: st.route.arr });
+        if (!AIRBORNE.includes(st.phase)) phase('CLIMB');
+        return true;
+      }
+      return false;
+    }
+
+    /* ---------- once more round ---------- */
+    /* the landing broken off: straight on and up, round, and in again; after the second time in fog, elsewhere */
+    function goround(why) {
+      const { b, arr: e } = ends(),
+        lvl = Math.ceil((e.elev + 2800) / 1000) * 10,
+        [lat, lon] = NAV.onward(e.other.lat, e.other.lon, e.brg, 4),
+        fin = st.route.pts[st.route.pts.length - 1];
+      st.miss++;
+      st.had.push('AROUND');
+      st.flapSet = Math.min(st.flapSet, 15);
+      st.brake = 0;
+      const last = why === 'FOG' && st.miss > 1 && others(b.lat, b.lon).length > 0;
+      say('MISSED', { why, ft: lvl * 100, last });
+      if (last && divert('FOG', b.lat, b.lon)) return;
+      const pts = through([
+          { name: 'MA' + e.id, lat, lon, via: '', kind: 'missed' },
+          ...ROUTE.approach(e, lat, lon),
+          { ...fin },
+        ]),
+        nm = pts[pts.length - 1].nm;
+      Object.assign(st.route, { mid: true, nm, pts: slim(pts), level: lvl, low: b.elev });
+      st.ap = null;
+      st.leg = 1;
+      st.togo = nm;
+      phase('CLIMB');
+    }
+    /* by one's own word: → '' or why not */
+    function again() {
+      if (st.phase !== 'APPROACH' || S.ra < 80) return 'ONLY ON APPROACH';
+      goround('CREW');
+      return '';
+    }
+    /* on the way down to the runway: is there a reason not to land? */
+    function doubt(vt) {
+      const f = k => st.fate.find(f => f.k === k),
+        live = st.often !== 'never',
+        d = st.togo;
+      if (live && f('GEAR') && st.gear >= 1 && d < 7) strike(f('GEAR'));
+      if (st.miss < 2 && S.ra > 120) {
+        for (const [k, a, b] of [
+          ['TRAFFIC', 260, 700],
+          ['SHEAR', 300, 500],
+        ]) {
+          const q = live && f(k);
+          if (!q || S.ra > a + b * q.x) continue;
+          st.fate.splice(st.fate.indexOf(q), 1);
+          return goround(k);
+        }
+        if (amiss('GEAR') && S.ra < 1000) return goround('GEAR');
+        if (
+          S.ra < 500 &&
+          (Math.abs(st.xtk) > 0.12 || S.ias > vt + 28 || Math.abs(st.alt - profile(d, ends().arr.elev)) > 230)
+        )
+          return goround('UNSTABLE');
+      }
+      // the height at which the runway must be seen (the bug of the radio altimeter)
+      const dh = st.dh ?? 200;
+      if (dh > 0 && S.ra <= dh && S.ra > 56 && !st.min) {
+        st.min = true;
+        const see = !live || fog(ends().b) >= dh;
+        say('MINIMUMS', { see: see || st.miss > 1 });
+        if (!see && st.miss < 2) goround('FOG');
+      }
+    }
+
+    /* ---------- what goes wrong ---------- */
+    function strike(f) {
+      const i = st.fate.indexOf(f);
+      if (i >= 0) st.fate.splice(i, 1);
+      st.bad.push({ k: f.k, left: f.sec, i: f.i });
+      st.had.push(f.k);
+      say('FAULT', { what: f.k, i: f.i });
+    }
+    /* has the time of any of it come? (every few seconds in the air) */
+    function luck() {
+      if (st.often === 'never' || !st.fate.length || (st.ap && (st.ap.hdg !== null || st.ap.vert))) return;
+      const up = st.alt - st.ground,
+        d = high(),
+        level = st.phase === 'CRUISE' && st.t > 60 && !st.miss,
+        // (somewhere in the middle of the way)
+        now = f => level && d < st.route.nm * (0.35 + 0.45 * f.x);
+      for (const f of [...st.fate]) {
+        const out = () => st.fate.splice(st.fate.indexOf(f), 1);
+        if (f.k === 'DOORS' && st.phase === 'CLIMB' && up > 2500 + 6000 * f.x) strike(f);
+        else if (f.k === 'HOT' && ['CLIMB', 'CRUISE'].includes(st.phase) && up > 9000 + 9000 * f.x) strike(f);
+        else if (['FLAME', 'AP', 'HYD'].includes(f.k) && now(f)) strike(f);
+        else if (f.k === 'ILL' && now(f)) {
+          out();
+          const near = others(st.lat, st.lon, 300)[0];
+          if (d > 260 && near && NAV.dist(st.lat, st.lon, near.lat, near.lon) < d * 0.6) divert('ILL');
+        } else if (f.k === 'CLOSED' && d < 110 + 110 * f.x && d > 50 && !st.miss) {
+          out();
+          divert('CLOSED', ends().b.lat, ends().b.lon);
+        } else if (f.k === 'HOLDING' && d < 118 && !st.miss) {
+          out();
+          if (holding(1 + Math.floor(f.x * 2.6))) st.had.push('HOLDING');
+        }
+      }
+    }
+    const amiss = k => st.bad.find(b => b.k === k) || null;
+    function faults(dt) {
+      for (const b of [...st.bad]) {
+        b.left -= dt;
+        if (b.k === 'FLAME') {
+          // it runs down, turned by the wind; in the last half minute it is lit again
+          const r = st.run[b.i];
+          st.run[b.i] = b.left > 34 ? Math.max(0.3, r - dt / 9) : Math.min(1, r + dt / 46);
+          if (b.left <= 0) st.run[b.i] = 1;
+        }
+        // (let down once more, the nose wheel locks)
+        if (b.k === 'GEAR' && st.gear < 0.05) b.left = 0;
+        if (b.left > 0) continue;
+        st.bad.splice(st.bad.indexOf(b), 1);
+        say('FIXED', { what: b.k, i: b.i });
+      }
+    }
+
     /* what takes the hand off the knobs */
     function guard(dt) {
       const ap = st.ap;
@@ -557,7 +888,7 @@ const FLIGHT = (() => {
         if (st.alt < top + 1500 && st.vs < 300) {
           st.route.level = Math.max(st.route.level, Math.ceil((top + 3000) / 1000) * 10);
           why = 'TERRAIN';
-        } else if (st.togo < 33) why = 'APPROACH';
+        } else if (high() < 33) why = 'APPROACH';
         else if (PLANE.fuelFor(st.togo) - 5000 > st.fuel) why = 'FUEL';
       }
       if (!why && st.limit !== 0 && ap.t > (st.limit || HANDS)) why = 'TIME';
@@ -578,7 +909,8 @@ const FLIGHT = (() => {
         x = { flap: st.flap, gear: st.gear, brake: st.brake, bank: st.roll * RAD },
         D = PLANE.drag(kg, st.tas, rho, m, x),
         most = PLANE.thrust(rho, m),
-        T = (most / 2) * (PLANE.partOf(st.n1[0]) * +(st.run[0] >= 1) + PLANE.partOf(st.n1[1]) * +(st.run[1] >= 1));
+        on = [0, 1].map(i => +(st.run[i] >= 1)),
+        T = (most / 2) * (PLANE.partOf(st.n1[0]) * on[0] + PLANE.partOf(st.n1[1]) * on[1]);
       let part, climb;
       if (open !== null) {
         const a = hold((vt - ias) * 0.055, -0.35, 0.5);
@@ -593,7 +925,7 @@ const FLIGHT = (() => {
         climb = vs;
         part = (D + kg * (a + (G * climb * (FT / 60)) / V)) / most;
         // (no steeper than the engines can hold the speed)
-        const can = PLANE.climb(st.alt) + 0.06;
+        const can = ((PLANE.climb(st.alt) + 0.06) * (on[0] + on[1])) / 2;
         if (climb > 0 && part > can && ias < vt - 8)
           climb = Math.min(climb, ((most * can - D) / kg / G) * V * (60 / FT));
         // too fast with the engines idling: the brakes on the wings
@@ -604,6 +936,8 @@ const FLIGHT = (() => {
           dt / 2.5
         );
       }
+      // (one engine does the work of two, as far as it can)
+      if (on[0] + on[1] === 1 && open === null) part *= 2;
       const n1 = hold(PLANE.n1Of(part), PLANE.IDLE.air, PLANE.n1Of(PLANE.TAKEOFF));
       for (const i of [0, 1]) spool(i, n1, dt);
       // near the fastest it may fly it goes down no steeper than its drag can bear
@@ -629,7 +963,28 @@ const FLIGHT = (() => {
         y = st.tas * Math.cos(st.hdg * RAD) + wind.kt * Math.cos(w);
       st.gs = Math.hypot(x, y);
       st.track = (Math.atan2(x, y) / RAD + 360) % 360;
-      [st.lat, st.lon] = NAV.onward(st.lat, st.lon, st.track, (st.gs * dt) / 3600);
+      const nm = (st.gs * dt) / 3600,
+        more = nm * ((st.k || 1) - 1);
+      [st.lat, st.lon] = NAV.onward(st.lat, st.lon, st.track, nm);
+      if (more > 0) {
+        // the miles that are left out: along the route's line, and nearer to it
+        const a = st.route.pts[st.leg - 1],
+          b = st.route.pts[st.leg],
+          [x, al] = NAV.offWay(st.lat, st.lon, a.lat, a.lon, b.lat, b.lon),
+          [la, lo] = NAV.onward(
+            a.lat,
+            a.lon,
+            NAV.bearing(a.lat, a.lon, b.lat, b.lon),
+            Math.max(0, Math.min(al + more, b.nm - a.nm))
+          ),
+          off = x * Math.exp(-more / 6),
+          along = NAV.bearing(la, lo, b.lat, b.lon);
+        [st.lat, st.lon] =
+          Math.abs(off) > 0.01 && b.nm - a.nm - al - more > 0.5
+            ? NAV.onward(la, lo, along + 90 * Math.sign(off), Math.abs(off))
+            : [la, lo];
+      }
+      if (st.flown) st.flown.nm += nm + more;
     }
     /* the speed to fly in a climb or a descent, by the height: 250 to 10 000 feet, 290, then Mach 0.79 */
     const schedule = ft => Math.min(ft < 10000 ? 250 : 290, AIR.ias(0.79, ft));
@@ -646,10 +1001,10 @@ const FLIGHT = (() => {
         if (
           !st.to &&
           !st.then &&
-          st.auto &&
+          (st.auto || st.back) &&
           ((st.t <= dt + 1e-9 && st.wait > 90) || (st.wait > 60 && st.wait - dt <= 60))
         )
-          say('REST', { sec: st.wait });
+          say('REST', { sec: st.wait, to: st.back || '' });
         st.wait -= dt;
         for (const i of [0, 1]) {
           st.run[i] = Math.max(0, st.run[i] - dt / 22);
@@ -663,6 +1018,15 @@ const FLIGHT = (() => {
           if (why) say('REFUSED', { to, why });
           return;
         }
+        // on to where it could not land
+        if (!st.to && st.back) {
+          const to = st.back,
+            why = plan(apt(to));
+          st.back = st.goal = null;
+          st.tried = to;
+          if (why) say('REFUSED', { to, why });
+          return;
+        }
         if (!st.to) {
           if (!st.auto) return void (st.wait = 5);
           const r = stream(st.seed * 131 + (st.trip + 1) * 977);
@@ -673,6 +1037,7 @@ const FLIGHT = (() => {
         }
         W = null;
         st.s = 0;
+        st.flown = { t0: st.ms, fuel: st.fuel, nm: 0 };
         phase('PUSH');
       },
       PUSH(dt) {
@@ -795,6 +1160,7 @@ const FLIGHT = (() => {
             st.vs = 200;
             st.leg = 1;
             st.lift = st.u;
+            if (st.flown) st.flown.off = st.ms;
             phase('CLIMB');
           }
         }
@@ -818,25 +1184,33 @@ const FLIGHT = (() => {
         if (left < 60) phase('CRUISE');
         if (left * 4 < Math.max(300, st.vs)) fly(dt, { vt, vs: Math.max(150, left * 4) });
         else fly(dt, { vt, open });
-        if (st.alt > profile(st.togo, ends().arr.elev) - 200 && up > 1500) phase('DESCENT');
+        if (st.alt > profile(high(), ends().arr.elev) - 200 && up > 1500) phase('DESCENT');
       },
       CRUISE(dt) {
         const top = st.route.level * 100,
           sp = PLANE.speeds(mass());
         lateral(dt);
         cleanUp(sp);
-        const vt = chosen(Math.min(AIR.ias(0.8, top), top < 10000 ? 250 : 300), sp);
+        let vt = Math.min(AIR.ias(0.8, top), top < 10000 ? 250 : 300);
+        if (lapping()) vt = Math.min(vt, lapSpeed(st.alt));
+        // (round for another approach)
+        if (st.miss && st.togo < 48) vt = Math.max(220, sp.least[0]);
+        vt = chosen(vt, sp);
         if (byHand(dt, vt)) return;
         fly(dt, { vt, vs: hold((top - st.alt) * 5, -600, 600) });
-        if (profile(st.togo - st.gs / 240, ends().arr.elev) < top) phase('DESCENT');
+        if (st.miss && st.togo < 24) {
+          st.ap = null;
+          phase('APPROACH');
+        } else if (profile(high() - (laps() ? 0 : st.gs / 240), ends().arr.elev) < top) phase('DESCENT');
       },
       DESCENT(dt) {
         lateral(dt);
-        const slow = st.togo < gate(ends().arr.elev)[0] + LEVEL + 1.5,
-          vt = chosen(slow ? 245 : schedule(Math.max(10001, st.alt)), PLANE.speeds(mass()));
+        const slow = high() < gate(ends().arr.elev)[0] + LEVEL + 1.5,
+          most = lapping() ? lapSpeed(st.alt) : 400,
+          vt = chosen(Math.min(most, slow ? 245 : schedule(Math.max(10001, st.alt))), PLANE.speeds(mass()));
         if (byHand(dt, vt)) return;
         down(dt, vt);
-        if (st.togo < 24) {
+        if (high() < 24) {
           st.ap = null;
           phase('APPROACH');
         }
@@ -846,15 +1220,20 @@ const FLIGHT = (() => {
           d = st.togo;
         steer(dt);
         // flaps and wheels by the distance
-        const f = d > 20 ? 0 : d > 16 ? 1 : d > 11.5 ? 5 : d > 8.6 ? 15 : d > 6 ? 20 : 30;
+        let f = d > 20 ? 0 : d > 16 ? 1 : d > 11.5 ? 5 : d > 8.6 ? 15 : d > 6 ? 20 : 30;
+        if (f > 20) {
+          const jam = st.often !== 'never' && st.fate.find(f => f.k === 'FLAPS');
+          if (jam) strike(jam);
+          if (amiss('FLAPS')) f = 20;
+        }
         if (f > st.flapSet && S.ias < { 1: 250, 5: 230, 15: 212, 20: 205, 30: 185 }[f]) st.flapSet = f;
         if (d < 8 && st.flap > 10) st.gearSet = 1;
         const vt = Math.max(sp.vref + 5, Math.min(d > 20 ? 230 : 210, sp.least[st.flapSet] ?? 200));
         down(dt, vt);
-        if (S.ra < 46 && d < 1) {
+        if (S.ra < 54 && d < 1) {
           st.sink = st.vs;
           phase('FLARE');
-        }
+        } else if (d < 8) doubt(vt);
       },
       FLARE(dt) {
         const e = ends().arr,
@@ -862,8 +1241,10 @@ const FLIGHT = (() => {
           fall = ((e.other.elev - e.elev) / (e.len * FT)) * st.gs * KT * 60;
         steer(dt);
         // the sink is taken out as the ground comes nearer
-        const want = fall - 120 - 610 * hold(S.ra / 46, 0, 1);
-        fly(dt, { vt: PLANE.speeds(mass()).vref - 6 + S.ra * 0.2, vs: want });
+        // (one landing is not like another: the hand, and the gusts)
+        const hand = 95 + 170 * rnd(40 + st.miss) ** 2 + 100 * sky.rough,
+          want = fall - hand - 590 * hold((S.ra - 6) / 48, 0, 1);
+        fly(dt, { vt: PLANE.speeds(mass()).vref - 6 + (st.flap < 25 ? 12 : 0) + S.ra * 0.2, vs: want });
         const at = NAV.offWay(st.lat, st.lon, e.lat, e.lon, e.other.lat, e.other.lon)[1] * NM,
           f = hold(at / (e.len * FT), 0, 1),
           g = e.elev + (e.other.elev - e.elev) * f;
@@ -871,7 +1252,14 @@ const FLIGHT = (() => {
         if (st.alt <= g) {
           st.alt = g;
           st.down = [Math.max(60, at), st.gs];
-          st.land = { fpm: Math.round(st.vs), u: Math.round(at), off: Math.round(st.xtk * NM), kt: Math.round(S.ias) };
+          // (against the runway, which may rise or fall)
+          st.land = {
+            fpm: Math.round(Math.min(-10, st.vs - fall)),
+            u: Math.round(at),
+            off: Math.round(st.xtk * NM),
+            kt: Math.round(S.ias),
+          };
+          if (st.flown) st.flown.on = st.ms;
           say('DOWN', { ...st.land });
           st.vs = 0;
           st.s = 0;
@@ -932,6 +1320,27 @@ const FLIGHT = (() => {
           st.n1[i] = PLANE.IDLE.ground * st.run[i];
         }
         if (st.t > 34) {
+          const w = st.flown,
+            L = st.land;
+          if (w && w.off && w.on)
+            say('FLOWN', {
+              ...w,
+              t1: st.ms,
+              from: st.route.from,
+              to: st.to,
+              goal: st.goal || '',
+              fuel: w.fuel - st.fuel,
+              fpm: L.fpm,
+              u: L.u,
+              off0: L.off,
+              kt: L.kt,
+              had: [...st.had],
+            });
+          st.flown = null;
+          st.goal = null;
+          st.fate = [];
+          st.bad = [];
+          st.miss = 0;
           st.at = st.to;
           st.to = null;
           if (!st.seen.includes(st.at)) st.seen.push(st.at);
@@ -954,9 +1363,10 @@ const FLIGHT = (() => {
     /* down the profile: its slope at this speed over the ground, and back to it if off it */
     function down(dt, vt) {
       const e = ends().arr.elev,
-        d = st.togo,
+        d = high(),
         h = profile(d, e),
-        slope = (profile(d + 0.15, e) - profile(Math.max(0, d - 0.15), e)) / 0.3,
+        level = st.route.pts[st.leg].kind === 'lap',
+        slope = level ? 0 : (profile(d + 0.15, e) - profile(Math.max(0, d - 0.15), e)) / 0.3,
         off = h - st.alt,
         final = d < ROUTE.GLIDE + 0.4;
       fly(dt, { vt, vs: hold(-slope * (st.gs / 60) + off * (final ? 9 : 3), final ? -1500 : -4300, final ? 300 : 0) });
@@ -987,7 +1397,7 @@ const FLIGHT = (() => {
       // under it: the airport's height near one, between the two in between
       if (P && !ground) {
         const f = hold(st.togo / st.route.nm, 0, 1),
-          a = ends().a.elev,
+          a = st.route.low ?? ends().a.elev,
           b = ends().arr.elev;
         // (over the runway its own slope counts: FLARE)
         if (st.phase !== 'FLARE')
@@ -1009,12 +1419,14 @@ const FLIGHT = (() => {
               ? 20 + 560 * Math.sin(Math.min(1, (r - 0.3) / 0.62) * Math.PI * 0.62)
               : 20
             : 20 + 360 * r
-          : 372 + 400 * Math.pow(PLANE.partOf(n), 0.8) + (i ? 6 : 0);
+          : 372 + 400 * Math.pow(PLANE.partOf(n), 0.8) + (i ? 6 : 0) + (amiss('HOT') && amiss('HOT').i === i ? 190 : 0);
       });
       S.fuel = st.fuel;
       S.flap = st.flap;
       S.lever = st.gearSet ? 0 : 1;
       S.gear = [0, 1, 2].map(i => (st.gear >= 1 ? 1 : hold(st.gear * 1.08 - i * 0.04, 0, 0.99)));
+      if (amiss('GEAR')) S.gear[0] = Math.min(S.gear[0], 0.9);
+      S.bad = st.bad.map(b => b.k);
       S.brake = st.brake;
       // (high up everybody flies by the standard pressure)
       S.qnh = st.alt > 10000 && !ground ? 1013.25 : st.qnh;
@@ -1026,14 +1438,14 @@ const FLIGHT = (() => {
       S.rough = sky.rough;
       S.storm = sky.near;
       // s till the next flight is chosen by itself (null: it is not)
-      S.rest = st.phase === 'PARK' && !st.to && !st.then && st.auto ? Math.max(0, st.wait) : null;
+      S.rest = st.phase === 'PARK' && !st.to && !st.then && (st.auto || st.back) ? Math.max(0, st.wait) : null;
       // the height it goes to: the cruise, then where the glide path is met
 
       S.level =
         !st.to || !st.route
           ? 0
           : ['DESCENT', 'APPROACH', 'FLARE'].includes(st.phase)
-            ? Math.round(profile(9, ends().arr.elev) / 100) * 100
+            ? Math.round(profile(st.route.pts[st.leg].kind === 'lap' ? high() : 9, ends().arr.elev) / 100) * 100
             : st.route.level * 100;
       S.utc = (st.ms / 1000) % 86400;
       S.wind = [Math.round(wind.dir) || 360, Math.round(wind.kt)];
@@ -1047,7 +1459,7 @@ const FLIGHT = (() => {
           d = NAV.dist(st.lat, st.lon, b.lat, b.lon);
         S.next = b.name;
         S.nextNm = d;
-        S.nextMs = st.ms + (d / Math.max(80, st.gs)) * 3600e3;
+        S.nextMs = st.ms + lasts(d) * 3600e3;
         S.crs = NAV.magnetic(NAV.bearing(st.lat, st.lon, b.lat, b.lon), st.lat, st.lon);
         S.dev = hold(-st.xtk / 1.5, -2.5, 2.5);
         if (st.togo < ROUTE.FINAL + 1) {
@@ -1082,7 +1494,7 @@ const FLIGHT = (() => {
       st.t += dt;
       st.ms += dt * 1000;
       // (the clock may have been set back: js/main.js)
-      if (Math.abs(st.ms - lastWind) > 4000) {
+      if (Math.abs(st.ms - lastWind) > 4000 / (st.k || 1)) {
         lastWind = st.ms;
         wind = AIR.wind(st.lat, st.lon, st.alt, st.ms);
         // the pressure at the airport it is nearest to
@@ -1094,19 +1506,23 @@ const FLIGHT = (() => {
             st.bumped = st.ms;
             say('ROUGH', { how: sky.rough });
           }
-          if (!(Math.abs(st.ms - st.watched) < 30e3)) {
+          if (!(Math.abs(st.ms - st.watched) < 30e3 / (st.k || 1))) {
             st.watched = st.ms;
             around();
             runway();
           }
+          luck();
         }
       }
       if (st.ap) guard(dt);
+      if (st.bad.length) faults(dt);
+      st.k = packed(dt);
       DO[st.phase](dt);
-      st.flap = near(st.flap, st.flapSet, (st.flap < 5 ? 0.55 : 1.0) * dt);
-      st.gear = near(st.gear, st.gearSet, dt / 11);
+      const weak = amiss('HYD') ? 0.45 : 1;
+      st.flap = near(st.flap, st.flapSet, (st.flap < 5 ? 0.55 : 1.0) * weak * dt);
+      st.gear = near(st.gear, st.gearSet, (weak * dt) / 11);
       show();
-      st.fuel = Math.max(0, st.fuel - ((S.ff[0] + S.ff[1]) / 3600) * dt);
+      st.fuel = Math.max(0, st.fuel - ((S.ff[0] + S.ff[1]) / 3600) * dt * (st.phase === 'CRUISE' ? st.k : 1));
     }
     /* how long a step may be: short where things happen quickly */
     const fine = () =>
@@ -1118,6 +1534,8 @@ const FLIGHT = (() => {
             ? 0.25
             : 0.1;
     function step(dt) {
+      // (the page shakes and sways what is shown: the flight goes on from what is)
+      show();
       while (dt > 1e-9) {
         const h = Math.min(dt, fine());
         tick(h);
@@ -1138,7 +1556,10 @@ const FLIGHT = (() => {
         out = [];
       let d = 10;
       while (d < st.route.nm && profile(d, e) < top) d += 0.5;
-      const down = st.route.nm - d;
+      // (laps of a hold lie between: they do not count for the height)
+      const h = laps(),
+        P = st.route.pts,
+        down = st.route.nm - d - (h && d > st.route.nm - P[h.z].nm ? P[h.z].nm - P[h.a - 1].nm : 0);
       if (st.phase === 'CLIMB' && st.vs > 300) {
         const up = now + ((top - st.alt) / Math.max(700, st.vs * 0.72) / 60) * st.gs;
         if (up < down) out.push(['T/C', up]);
@@ -1157,6 +1578,8 @@ const FLIGHT = (() => {
       legs,
       hand,
       give,
+      again,
+      alternate,
       get st() {
         return st;
       },

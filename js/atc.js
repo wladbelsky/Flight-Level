@@ -117,7 +117,84 @@ const ATC = (() => {
         talk(e.ms, ...at(a, 'G'), `RECLEARED TO ${city(b)} VIA ${fixOf(f.st.route.pts)}`, `RECLEARED TO ${city(b)}`);
       },
       THEN: e => put(e.ms, 'note', `NEXT FLIGHT: ${e.to}`),
-      REST: e => put(e.ms, 'note', `NEXT FLIGHT IN ${Math.max(1, Math.round(e.sec / 60))} MIN`),
+      REST: e =>
+        put(e.ms, 'note', `NEXT FLIGHT ${e.to ? 'TO ' + e.to + ' ' : ''}IN ${Math.max(1, Math.round(e.sec / 60))} MIN`),
+      FAULT: e => EVENTS.words(e.what, e.i) && put(e.ms, 'crew', EVENTS.words(e.what, e.i)),
+      FIXED: e => EVENTS.words(e.what, e.i, true) && put(e.ms, 'crew', EVENTS.words(e.what, e.i, true)),
+      HOLDING(e) {
+        const d = new Date(Math.round(e.till / 60e3) * 60e3),
+          t = String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
+        talk(
+          e.ms,
+          '',
+          '',
+          `TRAFFIC AHEAD, HOLD AT ${e.name}, RIGHT TURNS, EXPECT APPROACH TIME ${t}`,
+          `HOLD AT ${e.name}, APPROACH TIME ${t}`,
+          1
+        );
+      },
+      INHOLD: e => put(e.ms, 'us', `${call.split(' ').pop()}, ENTERING THE HOLD AT ${e.name}`),
+      LEAVE: e =>
+        talk(e.ms, '', '', `LEAVE THE HOLD, PROCEED DIRECT ${e.next}, NO FURTHER DELAY`, `DIRECT ${e.next}`, 1),
+      MINIMUMS: e => put(e.ms, 'crew', e.see ? 'MINIMUMS. LANDING' : 'MINIMUMS. NOTHING SEEN'),
+      MISSED(e, f) {
+        const b = NAV.find(f.st.route.to),
+          me = call.split(' ').pop(),
+          why = {
+            FOG: 'GO AROUND, FLAPS 15',
+            SHEAR: 'WIND SHEAR, GO AROUND',
+            GEAR: 'TWO GREENS ONLY, GO AROUND',
+            UNSTABLE: 'NOT STABLE, GO AROUND',
+            CREW: 'GO AROUND, FLAPS 15',
+          }[e.why];
+        if (why) {
+          put(e.ms, 'crew', why);
+          put(e.ms, 'us', `${me}, GOING AROUND`);
+        } else {
+          put(e.ms, 'atc', `${call}, GO AROUND, I SAY AGAIN, GO AROUND, TRAFFIC ON THE RUNWAY`);
+          put(e.ms, 'us', `GOING AROUND, ${me}`);
+        }
+        // (the next approach is spoken of anew)
+        delete st.done.tower;
+        delete st.done['1000'];
+        if (e.last) return;
+        over(
+          e.ms,
+          b,
+          'A',
+          `GOING AROUND, CLIMBING ${e.ft} FEET`,
+          `IDENTIFIED, MAINTAIN ${e.ft} FEET, VECTORS FOR ILS RWY ${f.st.route.arr}`,
+          `${e.ft} FEET, ILS ${f.st.route.arr}`,
+          14
+        );
+      },
+      ALTERNATE(e, f) {
+        const b = NAV.find(e.to),
+          was = NAV.find(e.goal),
+          // (another airport of the same city: by its code)
+          name = city(b) === city(was) ? b.icao : city(b);
+        if (e.why === 'CLOSED')
+          put(e.ms, 'atc', `${call}, ${city(was)} IS CLOSED, DISABLED AIRCRAFT ON THE RUNWAY, SAY INTENTIONS`);
+        if (e.why === 'ILL') put(e.ms, 'crew', 'PASSENGER ILL, A DOCTOR IS NEEDED');
+        talk(
+          e.ms,
+          '',
+          '',
+          '',
+          `REQUEST DIVERSION TO ${name}${e.why === 'ILL' ? ' WITH A SICK PASSENGER' : ''}`,
+          e.why === 'FOG' ? 16 : 2
+        );
+        talk(
+          e.ms,
+          '',
+          '',
+          `ROGER, CLEARED TO ${name}, DIRECT ${e.name}, LEVEL ${height(f.st.route.level * 100)}, EXPECT RWY ${e.arr}`,
+          `DIRECT ${e.name}, RWY ${e.arr}`,
+          0
+        );
+        for (const k of ['app', 'tower', '1000', 'wx']) delete st.done[k];
+      },
+      FLOWN: e => e.mark !== undefined && put(e.ms, 'note', `LANDING ${e.mark} OF 100: ${e.word}`),
       FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
       FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
       ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),
@@ -229,6 +306,7 @@ const ATC = (() => {
           `DIRECT ${e.name}, RWY ${e.arr}`,
           1
         );
+        for (const k of ['app', 'tower', '1000', 'wx']) delete st.done[k];
       },
       DIRECT: e => talk(e.ms, '', '', `PROCEED DIRECT ${e.name}`, `DIRECT ${e.name}`, 1),
       APPROACH(e, f) {
@@ -382,7 +460,6 @@ const ATC = (() => {
       }
       if (t.phase === 'APPROACH' && t.togo < 5) {
         if (f.S.ra < 1000 && once('1000', t.trip)) put(ms, 'crew', 'ONE THOUSAND, STABLE');
-        if (f.S.ra < (t.dh ?? 200) + 10 && once('min', t.trip)) put(ms, 'crew', 'MINIMUMS. LANDING');
       }
     }
     /* what has been said by now */

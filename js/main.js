@@ -23,7 +23,7 @@ const PROP = {
     if (ready) resize();
   },
   timescale: v => {
-    CFG.timeScale = clamp(+v || 1, 1, 60);
+    CFG.pack = clamp(+v || 1, 1, 60);
   },
   autonext: v => {
     DESK.autoNext = !!v;
@@ -54,6 +54,11 @@ const PROP = {
   },
   turnround: v => {
     CFG.rest = clamp(+v || 10, 1, 120) * 60;
+    // (a shorter pause counts at once)
+    if (FLY && FLY.S.rest !== null) FLY.st.wait = Math.min(FLY.st.wait, CFG.rest);
+  },
+  events: v => {
+    if (!URLQ.has('events')) CFG.often = v in EVENTS.OFTEN ? v : 'usual';
   },
   weather: v => {
     WEATHER.mood = ['calm', 'stormy'].includes(v) ? v : 'climate';
@@ -429,6 +434,7 @@ const HAND = {
 
 /* ---------- the flight, and what is said of it ---------- */
 let FLY = null,
+  BOOK = null, // (the logbook: js/logbook.js)
   ATIS = null; // (the controllers: js/atc.js)
 const LOG = {
   lines: [], // { ms, who, text }, the newest last
@@ -460,7 +466,17 @@ const LOG = {
     if (DESK.page === 'LOG') DESK.cduDirty = true;
   },
   take() {
-    for (const e of FLY.events.splice(0)) ATIS.hear(e, FLY);
+    for (const e of FLY.events.splice(0)) {
+      if (e.k === 'FLOWN') {
+        const f = BOOK.add(e);
+        if (f) {
+          e.mark = f.mark;
+          e.word = LOGBOOK.word(f.mark);
+          if (!SAVE.off) STORE.set('book', BOOK.st);
+        }
+      }
+      ATIS.hear(e, FLY);
+    }
     for (const l of ATIS.tick(FLY)) this.add(l);
   },
 };
@@ -468,20 +484,24 @@ const LOG = {
 function countdown() {
   const s = FLY.S.rest;
   if (s === null || s === undefined) return '';
-  return s >= 60 ? `AUTO FLIGHT IN ${Math.ceil(s / 60)} MIN` : `AUTO FLIGHT IN ${Math.ceil(s)} S`;
-}
-/* faster than time only high up, so that a take-off and a landing are seen as they are */
-function pace() {
-  const S = FLY.S;
-  return CFG.timeScale > 1 && ['CLIMB', 'CRUISE', 'DESCENT'].includes(S.phase) && S.ra > 10000 ? CFG.timeScale : 1;
+  return (
+    (FLY.st.back ? `ON TO ${FLY.st.back} IN ` : 'AUTO FLIGHT IN ') +
+    (s >= 60 ? `${Math.ceil(s / 60)} MIN` : `${Math.ceil(s)} S`)
+  );
 }
 function startFlight() {
   // ?from=UAAA&to=UACC&ahead=900: the flight so many seconds on (tests, review sheets); nothing is kept of it
   SAVE.off = URLQ.has('from') || URLQ.has('to');
+  if (SAVE.off && !URLQ.has('events')) CFG.often = 'never';
   const kept = SAVE.take();
+  BOOK = LOGBOOK.create(SAVE.off ? null : STORE.get('book'));
+  // (what was visited before there was a book)
+  if (kept) BOOK.known(kept.flight.st.seen);
   if (kept) {
     FLY = kept.flight;
     ATIS = kept.atc;
+    FLY.st.often = CFG.often;
+    FLY.st.pack = CFG.pack;
     LOG.take();
     if (kept.away > 5) SAVE.away(kept.away);
     return;
@@ -491,6 +511,10 @@ function startFlight() {
     ground: CHART.smooth,
     at: from ? from.icao : 'UAAA',
     ms: Date.now(),
+    often: CFG.often,
+    pack: CFG.pack,
+    // (the very first flight waits as long as every other: the user, 2026-12-24)
+    wait: SAVE.off ? 20 : CFG.rest,
     seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
   });
   ATIS = ATC.create({ call: CFG.call });
@@ -533,9 +557,10 @@ function receive(S, st) {
     S.to = 1;
   }
 }
-/* after a flight faster than time the cockpit's clock is ahead: on the stand, in real time again, it is set right */
+/* the cockpit's clock may be ahead (the PC's was set back; before 2026-12-24 a flight could run faster than time): on the
+   stand it is set right */
 function setClock() {
-  if (FLY.st.phase !== 'PARK' || CFG.timeScale !== 1 || SAVE.off || FLY.st.ms - Date.now() < 60e3) return;
+  if (FLY.st.phase !== 'PARK' || SAVE.off || FLY.st.ms - Date.now() < 60e3) return;
   FLY.st.ms = Date.now();
   ATIS.reset();
 }
@@ -548,13 +573,23 @@ function follow(dt) {
   FLY.st.span = PAGES.SPAN[CFG.span];
   LOG.take();
   FLY.st.rest = CFG.rest;
+  FLY.st.often = CFG.often;
+  FLY.st.pack = CFG.pack;
   S.near = st.togo < ROUTE.FINAL;
   shake(S, dt);
+  sway(S, dt);
   if (S.gs > 4 && S.ra === 0) {
     // the joints of the concrete
     const k = Math.min(1, S.gs / 90);
     S.pitch += 0.16 * k * Math.sin(T * (7 + S.gs * 0.12)) * Math.sin(T * 1.7);
     S.roll += 0.12 * k * Math.sin(T * (6 + S.gs * 0.1) + 1);
+  }
+  // (flown by hand: never quite still)
+  if (S.bad.includes('AP')) {
+    S.roll += 2.1 * Math.sin(T * 0.61) * Math.sin(T * 0.23 + 1);
+    S.pitch += 0.7 * Math.sin(T * 0.83 + 2) * Math.sin(T * 0.19);
+    S.alt += 45 * Math.sin(T * 0.13);
+    S.vs += 260 * Math.cos(T * 0.31);
   }
   S.n1 = [S.n1[0], S.n1[1] * 1.003];
   receive(S, st);
@@ -566,9 +601,14 @@ function follow(dt) {
   LAMPS.set('turb', flying && SHAKE.belts > 0 ? 0.85 : 0);
   LAMPS.set('ice', flying && S.ice ? 0.85 : 0);
   LAMPS.set('landlt', (flying || S.phase === 'TAKEOFF' || S.phase === 'ROLLOUT') && S.ra < 10000 ? 0.75 : 0);
-  LAMPS.set('doors', S.phase === 'PARK' && (!st.to || st.wait > 8 || st.load > st.fuel) ? 0.85 : 0);
+  const amiss = k => S.bad.includes(k),
+    blink = T % 0.7 < 0.42 ? 0.95 : 0;
+  LAMPS.set('doors', (S.phase === 'PARK' && (!st.to || st.wait > 8 || st.load > st.fuel)) || amiss('DOORS') ? 0.85 : 0);
+  LAMPS.set('engfail', amiss('FLAME') ? 0.95 : 0);
+  LAMPS.set('ap', amiss('AP') ? blink : 0);
+  LAMPS.set('config', amiss('FLAPS') || (amiss('GEAR') && st.gear >= 1) ? 0.95 : 0);
   LAMPS.set('fuellow', st.fuel < 2600 ? 0.85 : 0);
-  LAMPS.set('hyd', st.run[0] + st.run[1] === 0 ? 0.7 : 0);
+  LAMPS.set('hyd', st.run[0] + st.run[1] === 0 || amiss('HYD') ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   // (a page of numbers is written anew every second or two; what is typed at once)
   if ((DESK.page !== 'LOG' || S.rest !== null || DESK.counted) && T - DESK.wrote > 1.5) {
@@ -611,6 +651,60 @@ function shake(S, dt) {
   S.slip += 0.6 * k * n(2.3, 1);
   S.turn += 1.3 * k * n(1.35, 1.2);
 }
+/* No air is quite still and no autopilot holds a number to the dot: high up in calm air too the hands wander a little
+   (the user, 2026-12-24). Only shown, like the shaking, and one thing follows from another, as it does in an aeroplane: it
+   sinks some feet, the vertical speed is that movement's own, the nose goes with it, a little height is a little speed;
+   the thrust answers the speed late, the exhaust and the fuel follow the thrust; it banks and the heading drifts
+   after the bank. Now it lies quieter, now livelier, over minutes. */
+const SWAY = { on: 0, roll: 0, pitch: 0, n1: 0, hdg: 0 };
+/* a wave of three that never meet again, about 1 high; → [it, how fast it changes, 1/s] */
+function wave(t, sec, p) {
+  let v = 0,
+    d = 0;
+  for (const [k, a, f] of [
+    [1, 0.55, 1],
+    [1.618, 0.3, 2.3],
+    [0.414, 0.35, 4.1],
+  ]) {
+    const w = (TAU / sec) * k;
+    v += a * Math.sin(w * t + p * f);
+    d += a * w * Math.cos(w * t + p * f);
+  }
+  return [v, d];
+}
+function sway(S, dt) {
+  const want = S.ra > 0 ? smoothstep(150, 1500, S.ra) * (S.phase === 'APPROACH' ? 0.6 : 1) : 0;
+  SWAY.on += (want - SWAY.on) * (1 - Math.exp(-dt / 6));
+  SWAY.roll = SWAY.pitch = 0;
+  if (SWAY.on < 0.01) return;
+  const k = SWAY.on * (0.75 + 0.4 * wave(T, 310, 1)[0]),
+    [h, dh] = wave(T, 40, 2), // the height
+    v = 3.1 * wave(T, 61, 3)[0] - 0.6 * h, // the speed, knots
+    bank = 1.25 * wave(T, 13, 4)[0] + 0.75 * wave(T, 41, 5)[0],
+    small = wave(T, 3.1, 6)[0];
+  S.alt += 23 * k * h;
+  S.vs += 23 * 60 * k * dh;
+  SWAY.pitch = k * (3.2 * dh + 0.1 * small);
+  SWAY.roll = k * bank;
+  S.pitch += SWAY.pitch;
+  S.roll += SWAY.roll;
+  S.ias += k * v;
+  S.mach *= 1 + (k * v) / Math.max(120, S.ias);
+  // (the heading: after the bank, and back again)
+  SWAY.hdg += (bank * 0.09 - SWAY.hdg * 0.07) * dt;
+  S.hdg = wrap(S.hdg + k * SWAY.hdg, 360);
+  S.turn += k * 0.16 * bank;
+  S.slip += k * (0.05 * wave(T, 9, 7)[0] + 0.02 * small);
+  // the autothrottle, some seconds late; an engine that stands does not answer
+  SWAY.n1 += (-0.38 * v - SWAY.n1) * (1 - Math.exp(-dt / 5));
+  S.n1.forEach((n, i) => {
+    if (n < 30) return;
+    const d = k * (SWAY.n1 + 0.12 * wave(T, 23, 8 + i)[0]);
+    S.n1[i] = n + d;
+    S.egt[i] += 5.5 * d;
+    S.ff[i] *= 1 + 0.021 * d;
+  });
+}
 /* a thunderstorm not far off by night: now and then its light falls in by a side window, in two or three strokes */
 const BOLTS = { next: 4, t: 9, side: 1, k: 1 };
 function lightning(dt) {
@@ -645,7 +739,17 @@ function lightNow(dt = 0) {
   }
   // the clouds come and go within some seconds
   VEIL.k = VEIL.k === null || !dt ? S.veil : VEIL.k + (S.veil - VEIL.k) * (1 - Math.exp(-dt / 5));
-  if (LIGHT.set({ el, rel, roll: S.ra > 0 ? S.roll : 0, pitch: S.ra > 0 ? S.pitch : 0, veil: VEIL.k }))
+  // (on the low preset the light does not follow so small a swaying: each move of it draws the still layer)
+  const calm = CFG.low ? 1 : 0;
+  if (
+    LIGHT.set({
+      el,
+      rel,
+      roll: S.ra > 0 ? S.roll - calm * SWAY.roll : 0,
+      pitch: S.ra > 0 ? S.pitch - calm * SWAY.pitch : 0,
+      veil: VEIL.k,
+    })
+  )
     dirty = DECK.still = true;
 }
 
@@ -654,7 +758,7 @@ function step(dt) {
   T += dt;
   HAND.step(dt);
   DESK.step(dt);
-  FLY.step(dt * pace());
+  FLY.step(dt);
   follow(dt);
   PANEL.show(FLY.S, DESK);
   KEYS.update(dt);

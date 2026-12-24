@@ -8,6 +8,8 @@ module.exports = function load(...files) {
   // (the air needs the weather, the weather the climates)
   if (files.includes('air') && !files.includes('weather'))
     files.splice(files.indexOf('air'), 0, 'data/climate', 'weather');
+  // (what may happen on a flight)
+  if (files.includes('flight') && !files.includes('events')) files.splice(files.indexOf('flight'), 0, 'events');
   const names = {
       'data/nav': ['DATA_APT', 'DATA_AWY', 'DATA_VAR'],
       'data/climate': ['DATA_CLIMATE'],

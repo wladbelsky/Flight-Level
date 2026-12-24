@@ -51,24 +51,24 @@ const WE_PROPERTIES = {
  },
  "timescale": {
   "order": 1,
-  "text": "Flight speed (above 10 000 ft)",
+  "text": "The way at cruise",
   "type": "combo",
   "value": "1",
   "options": [
    {
-    "label": "Real time",
+    "label": "Full length",
     "value": "1"
    },
    {
-    "label": "5× faster",
+    "label": "5 times shorter",
     "value": "5"
    },
    {
-    "label": "20× faster",
+    "label": "20 times shorter",
     "value": "20"
    },
    {
-    "label": "60× faster",
+    "label": "60 times shorter",
     "value": "60"
    }
   ]
@@ -146,6 +146,30 @@ const WE_PROPERTIES = {
    {
     "label": "Metres",
     "value": "m"
+   }
+  ]
+ },
+ "events": {
+  "order": 9,
+  "text": "Rare events on a flight",
+  "type": "combo",
+  "value": "usual",
+  "options": [
+   {
+    "label": "Never",
+    "value": "never"
+   },
+   {
+    "label": "Seldom",
+    "value": "rare"
+   },
+   {
+    "label": "Now and then",
+    "value": "usual"
+   },
+   {
+    "label": "Often",
+    "value": "often"
    }
   ]
  },

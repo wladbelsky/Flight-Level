@@ -117,8 +117,16 @@ test('the same everywhere it is asked: no jumps in time or place, storms drift a
 });
 
 /* flown through a stormy sky: how many seconds inside a storm, how many ways round */
-function stormy(from, to, day, avoid) {
-  const f = FLIGHT.create({ at: from, ms: Date.UTC(2026, 6, day, 8), seed: 3, auto: false, wait: 1, quick: true }),
+function stormy(from, to, day, avoid, pack = 1) {
+  const f = FLIGHT.create({
+      at: from,
+      ms: Date.UTC(2026, 6, day, 8),
+      seed: 3,
+      auto: false,
+      wait: 1,
+      quick: true,
+      pack,
+    }),
     w = ATC.create({ call: 'TANGENT 417' }),
     said = [];
   if (f.go(to)) return null;
@@ -147,6 +155,7 @@ test('storms are flown round, the controllers are asked, and it lands where it s
   let through = 0,
     round = 0,
     n = 0,
+    quick = 0,
     blind = 0;
   const words = [];
   for (const [a, b] of [
@@ -160,6 +169,9 @@ test('storms are flown round, the controllers are asked, and it lands where it s
     const r = stormy(a, b, 3 + SEED, true),
       q = stormy(a, b, 3 + SEED, false);
     expect(r.at).toBe(b);
+    const short = stormy(a, b, 3 + SEED, true, 20);
+    expect(short.at).toBe(b);
+    quick += short.inside;
     expect(r.L.fpm).toBeGreaterThan(-520);
     through += r.inside;
     blind += q.inside;
@@ -168,7 +180,10 @@ test('storms are flown round, the controllers are asked, and it lands where it s
     words.push(...r.said);
   }
   WEATHER.mood = 'climate';
-  console.log(`${n} flights: ${round} ways round, ${through} s inside storms, ${blind} without them`);
+  console.log(
+    `${n} flights: ${round} ways round, ${through} s inside storms, ${blind} without them; with a way 20 times shorter ${quick}`
+  );
+  expect(quick).toBeLessThan(60);
   expect(round).toBeGreaterThan(2);
   expect(through).toBeLessThan(blind * 0.45);
   expect(words.some(t => /REQUEST \d+ MILES (LEFT|RIGHT) OF TRACK DUE WEATHER/.test(t))).toBe(true);

@@ -383,17 +383,99 @@ test('the instruments show the flight: in the cruise and on the glide path', asy
   expect(a.next).toMatch(/^RW/);
 });
 
-test('faster than time only high up', async ({ wp }) => {
-  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ts=20' });
+test('the way is made shorter, the time is not: at cruise only', async ({ wp }) => {
+  await wp.boot({ query: 'from=EGLL&to=KJFK&seed=3&ts=20' });
   const ran = () =>
     wp.eval(() => {
-      const was = FLY.st.ms;
-      __t.sim(1);
-      return [FLY.S.phase, Math.round((FLY.st.ms - was) / 1000)];
+      const ms = FLY.st.ms,
+        nm = FLY.st.togo;
+      __t.sim(20);
+      // how many seconds, how many times farther than it flies
+      return [FLY.S.phase, Math.round((FLY.st.ms - ms) / 1000), (nm - FLY.st.togo) / ((FLY.S.gs * 20) / 3600)];
     });
-  expect((await ran())[1]).toBe(1);
+  const fly = cond =>
+    wp.eval(cond => {
+      const f = new Function('return ' + cond);
+      for (let i = 0; i < 20000 && !f(); i++) FLY.step(1);
+    }, cond);
+  expect((await ran())[1]).toBe(20);
+  await fly("FLY.st.phase === 'CLIMB' && FLY.S.alt > 20000");
+  const up = await ran();
+  expect(up.slice(0, 2)).toEqual(['CLIMB', 20]);
+  expect(up[2]).toBeLessThan(1.2);
+  await fly('FLY.st.k > 19.9');
+  const on = await ran();
+  expect(on.slice(0, 2)).toEqual(['CRUISE', 20]);
+  expect(on[2]).toBeGreaterThan(17);
+  expect(on[2]).toBeLessThan(23);
+});
+
+test('at cruise in calm air the hands are never quite still, and never wild; on the stand nothing sways', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'from=EGLL&to=LIRF&seed=4' });
+  const look = sec =>
+    wp.eval(sec => {
+      const out = {};
+      for (let i = 0; i < sec * 4; i++) {
+        // (four looks a second)
+        step(0.05);
+        FLY.S.rough = 0;
+        for (let k = 0; k < 4; k++) step(0.05);
+        const S = FLY.S,
+          v = {
+            alt: S.alt,
+            vs: S.vs,
+            ias: S.ias,
+            roll: S.roll - FLY.st.roll,
+            pitch: S.pitch - FLY.st.pitch,
+            hdg: S.hdg,
+            n1: S.n1[0],
+            ff: S.ff[0] / 100,
+          };
+        for (const k in v) (out[k] = out[k] || []).push(v[k]);
+      }
+      const r = {};
+      for (const k in out) {
+        const a = out[k];
+        let step = 0;
+        for (let i = 1; i < a.length; i++) step = Math.max(step, Math.abs(a[i] - a[i - 1]));
+        r[k] = [Math.max(...a) - Math.min(...a), step];
+      }
+      return r;
+    }, sec);
+  const still = await look(20);
+  for (const k of ['roll', 'pitch', 'vs', 'alt', 'ias']) expect(still[k][0], k).toBe(0);
   await wp.eval(() => {
-    for (let i = 0; i < 2400; i++) FLY.step(1);
+    WEATHER.mood = 'calm';
+    for (let i = 0; i < 30000 && !(FLY.st.phase === 'CRUISE' && FLY.st.t > 200); i++) FLY.step(0.5);
+    // (no turbulence here: what is seen is the swaying alone)
+    const here = WEATHER.here;
+    WEATHER.here = (...a) => ({ ...here(...a), rough: 0 });
+    __t.sim(30);
   });
-  expect(await ran()).toEqual(['CRUISE', 20]);
+  // (what is shown does not come back into the flight: it is flown as one that nobody looks at)
+  const twin = await wp.eval(() => {
+    const st = JSON.parse(JSON.stringify(FLY.st)),
+      b = FLIGHT.create({ st, ground: CHART.smooth });
+    __t.sim(40);
+    for (let i = 0; i < 800; i++) b.step(0.05);
+    return [FLY.st.tas - b.st.tas, FLY.st.n1[0] - b.st.n1[0], FLY.st.alt - b.st.alt].map(Math.abs);
+  });
+  expect(Math.max(...twin)).toBeLessThan(0.05);
+  const r = await look(150);
+  console.log(JSON.stringify(r, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
+  // how far it goes in all, least and most, and the most in a quarter of a second
+  for (const [k, least, most, jump] of [
+    ['alt', 12, 90, 3],
+    ['vs', 150, 700, 40],
+    ['ias', 2, 11, 0.5],
+    ['roll', 1.4, 6, 0.6],
+    ['pitch', 0.15, 2, 0.2],
+    ['n1', 0.8, 5, 0.3],
+  ]) {
+    expect(r[k][0], k).toBeGreaterThan(least);
+    expect(r[k][0], k).toBeLessThan(most);
+    expect(r[k][1], k + ' jumps').toBeLessThan(jump);
+  }
 });

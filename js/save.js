@@ -44,11 +44,11 @@ const SAVE = {
     const go = Math.min(sec, CFG.maxAway * 3600);
     for (let t = go; t > 0; t -= 2) {
       const dt = Math.min(2, t);
-      FLY.step(dt * pace());
+      FLY.step(dt);
       LOG.take();
     }
     // the clock is the PC's again, whatever was not flown
-    if (CFG.timeScale === 1) FLY.st.ms = Math.max(FLY.st.ms, Date.now());
+    FLY.st.ms = Math.max(FLY.st.ms, Date.now());
     return go;
   },
 };

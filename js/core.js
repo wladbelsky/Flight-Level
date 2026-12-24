@@ -59,7 +59,8 @@ const CFG = {
   metric: false, // heights in metres on the altimeter and in the altitude window
   handBack: 600, // s: how long one's own numbers steer untouched (0: till they are given back)
   rest: 600, // s on the stand before the next flight is chosen by itself
-  timeScale: 1, // how many times faster than time it flies, high up
+  often: 'usual', // how often something happens on a flight (js/events.js)
+  pack: 1, // at cruise the way is made so many times shorter (js/flight.js: `st.pack`); time stays as it is
   samples: 4,
   dpr: 2,
   perf: STORE.get('perf') || {},
@@ -101,4 +102,6 @@ CFG.low = CFG.quality === 'low' || (CFG.quality === 'auto' && (CFG.touch || weak
 if (CFG.low) CFG.dpr = CFG.touch ? 2 : 1;
 if (URLQ.has('aa')) CFG.samples = +URLQ.get('aa') || 0;
 if (URLQ.has('hour')) CFG.hour = +URLQ.get('hour');
-if (URLQ.has('ts')) CFG.timeScale = clamp(+URLQ.get('ts') || 1, 1, 60);
+// (an address that says where to begin: a flight on which nothing happens, unless it says ?events=)
+if (URLQ.has('events')) CFG.often = URLQ.get('events');
+if (URLQ.has('ts')) CFG.pack = clamp(+URLQ.get('ts') || 1, 1, 60);

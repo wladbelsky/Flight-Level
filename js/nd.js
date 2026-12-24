@@ -725,7 +725,13 @@ const ND = {
       P.slice(i0).forEach((p, i) => {
         // (a long leg is a great circle: bent on the way)
         const q = P[i0 + i - 1],
-          n = i ? Math.min(12, Math.ceil((p.nm - q.nm) / 90)) : 1;
+          on = P[i0 + i + 1];
+        // (a hold: round its corners)
+        if (i && on && (p.kind === 'lap' || on.kind === 'lap')) {
+          g.arcTo(...at(p.lat, p.lon), ...at(on.lat, on.lon), Math.max(1, (st.route.turn || 2) * 0.98 * px));
+          return;
+        }
+        const n = i ? Math.min(12, Math.ceil((p.nm - q.nm) / 90)) : 1;
         for (let k = 1; k <= n; k++) {
           const [la, lo] =
             k === n
@@ -738,6 +744,8 @@ const ND = {
       let last = null;
       P.slice(i0).forEach((p, i) => {
         const [x, y] = at(p.lat, p.lon);
+        // (the corners of a hold have no names)
+        if (p.kind === 'lap' && i0 + i !== st.leg) return;
         if (x < -60 || x > W + 60 || y < -40 || y > H + 40) return;
         // (names that would lie on one another are left out)
         if (last && Math.hypot(x - last[0], y - last[1]) < 34) return;

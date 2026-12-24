@@ -6,7 +6,7 @@ Reply to the user in Russian; code, docs and commits stay English. Sibling proje
 
 ## Decisions (user, 2026-12-23)
 - A mixed cockpit of the 80s–90s: round dials, a map screen, a terminal with keys. The layout is the sketch in "Layout".
-- Real 3D parts seen straight on; only the panel, no windscreen. Real time by default, faster by a setting.
+- Real 3D parts seen straight on; only the panel, no windscreen. Real time; the way at cruise can be made shorter (the user, 2026-12-24: not the time faster).
 - The autopilot's knobs really steer, and the route takes over again. AUTO NEXT chooses the next airport; it can be off.
 - In: sun and night lighting, weather, rare events, a logbook. Sound last, in a browser only.
 - **GPLv3**, so that the real airways of FlightGear's data (Robin A. Peel, GPL v2 or later, cycle 2013.10) may be used.
@@ -24,7 +24,7 @@ push only on the user's word.
 6. **Terminal and ATC** — done (accepted 2026-12-23): the terminal's pages, the controllers' speech with real frequencies, a new destination / a direct / another runway under way, AUTO NEXT, saving, time away.
 7. **Controls** — done (accepted 2026-12-24): the autopilot's knobs and buttons steer (and are taken back), VOR / ILS receiver, pressure, feet or metres, minimums, the gear lever; the callsign first on SETUP (the user, 2026-12-23: configurable).
 8. **Light and weather** — done (accepted 2026-12-24): `js/weather.js`, the radar on the map, the way round storms, clouds and lightning on the panel, rough air, a runway changed with the wind. The user's wishes of 2026-12-24 in it: fuelling to be seen, a longer pause before AUTO NEXT chooses (10 min, a setting) and told, WebGL 2 where WebGPU fails (a telephone).
-9. Events and logbook: go-around, holding, alternate, small failures; hours, airports, landings.
+9. **Events and logbook** — done (accepted 2026-12-24): `js/events.js`, holds, go-arounds, other airports, faults; `js/logbook.js` and its pages; how often: a setting. The user, 2026-12-24: the very first flight waits the ten minutes too; the way at cruise shorter instead of the time faster; a little natural swaying of the instruments at cruise.
 10. Release: optimisation on both PCs, Wallpaper Engine, README, cover.
 11. Sound in a browser.
 
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -52,6 +52,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/air.js` | **pure** `AIR`: the standard atmosphere, `mach` / `ias` / `tas`; `wind` and `qnh` are the weather's |
 | `js/plane.js` | **pure** `PLANE`: masses, lift, drag, thrust, N1, fuel flow, `speeds(kg)`, `fuelFor(nm, tail)` |
 | `js/taxi.js` | **pure** `TAXI`: `field(apt)` (invented taxiways, always the same for an airport), `departure`, `arrival`, `along`, `lines` (for the map) |
+| `js/events.js` | **pure** `EVENTS`: the dice of a flight (`plan(rnd, often, nm)`), the words and lamps of faults, `sight(sky)`: how high the runway comes into sight in fog |
+| `js/logbook.js` | **pure** `LOGBOOK.create(kept)`: `add(flight)`, `airports()`, `st` (`flightlevel.book`: sums of all flights, the last 300 one by one); `mark(landing)` 0 … 100 |
 | `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
 | `js/chart.js` | `CHART`: `lines(kind, lat, lon, nm, draw)`, `height` / `smooth(lat, lon)` feet; `load()` before the start |
 | `js/atc.js` | **pure** `ATC.create({ call, st })`: `hear(event, flight)`, `tick(flight)` → lines { ms, who, text }; stations, frequencies (the airport's own, else always the same made-up one), handovers by place |
@@ -67,12 +69,12 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/save.js` | `SAVE`: the flight kept every 10 s and on leaving (`flightlevel.flight`), taken up again checked, flown on for the time away (≤ `CFG.maxAway` h) |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
-| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `CHOSEN` / `choose`, `follow` (crew's settings, lamps), `pace` (faster only above 10 000 ft), frame limit, `perfReport` |
+| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `CHOSEN` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=24`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=27`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -82,7 +84,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   Measured 2026-12-23 on the UHD 770, low, 1920 × 1080, frames one after another, each waited for: 14.5 ms in the middle,
   18.3 at 95 %; with both layers drawn every frame 28 and 32. (Not yet as frames a second on a visible page, nor on the RTX 5080.)
   With the weather, 2026-12-24, the same way: 14.1 and 24.9; in a storm with heavy rain 13.6 and 24.1; the still layer drawn
-  anew every frame 25.2 and 37.9 (hence the sun's steps on the low preset).
+  anew every frame 25.2 and 37.9 (hence the sun's steps on the low preset). With stage 9, the same day: 8.9 and 14.3 at cruise, the way 20 times shorter 9.0 and 14.1 (single frames of 300 – 500 ms were seen, not explained yet).
 - **Fingers** (the user, 2026-12-24; a browser only): a pinch or the wheel makes a part larger (`CAM.k / u / v`, a crop of the picture:
   `setViewOffset`), one finger or the mouse on an empty place drags it, two taps on nothing go near and back. A finger presses
   when it is lifted, so that a drag presses nothing. Touch screens get the low preset at pixel ratio 2.
@@ -123,7 +125,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The panel: a knob sets a window (`DESK.mine`, 45 s), its button lets it steer (`DESK.mode`), then the knob steers at once.
 - `S.src` says what the compass shows (js/main.js `receive`): LNAV; VOR with the map at VOR; ILS near the runway or at APP.
   Localizers' channels are made up (`RADIO.ils`): the tables have none.
-- Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20`, `?hour=`, `?rel=`.
+- Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20` (`CFG.pack`), `?hour=`, `?rel=`.
 - Terrain is not known to the flight: beside mountains it comes down the usual profile.
 
 ## The weather
@@ -138,6 +140,28 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The radar sweeps ray by ray (`ND.radar`); rain shows only from below FL 260.
 - On the low preset the sun moves in steps of a tenth of a second: each step draws the still layer.
 - On the stand: `st.load` is what the tanks are filled to; `st.rest` how long before the next flight is chosen (`CFG.rest`).
+
+## The way made shorter (the user, 2026-12-24: not the time)
+- `CFG.pack` (the property is still called `timescale`), `st.pack`: at cruise a mile counts for 5, 20 or 60. Time, sun, hands,
+  speech, the climb and the descent stay as they are; only `travel()` takes the aeroplane on along the route's line,
+  `st.k` times as far just now (`packed`): it swells after the climb and dies away before the top of descent, a hold or a hand
+  on the heading or height. Fuel and the logbook's miles go by the miles, its hours by the clock. London – New York: 7:15 full, 2:03, 1:05, 0:53.
+- `lasts(nm)`: how long the way ahead takes (climb, shortened cruise, way down): all arrival times come from it.
+- **At cruise nothing stands quite still** (the user, 2026-12-24): js/main.js `sway`, only shown, each hand's movement following from another's;
+  the light does not follow it on the low preset (it would draw the still layer).
+
+## What happens now and then
+- Dice are thrown on the stand (`st.fate`), at most one fault and one trouble on arrival a flight: `usual` about every third
+  flight, `rare` every tenth, `often` two of three. `luck()` lets each come in its place; `st.bad` are the faults there are
+  now (`S.bad` for the lamps), `st.had` goes into the logbook. An address with `from` / `to` has none, unless `?events=usual`.
+- **A hold**: laps of four corners (kind `lap`) put into the route at a point 31 – 63 miles out (none there: `D42`). They do
+  not count as miles to come down in: wherever a height is reckoned take `high()` (or `low(i)`), not `st.togo`.
+- **A go-around** (`goround(why)`): TRAFFIC, SHEAR, GEAR by dice; UNSTABLE; CREW (FL CH pressed on the approach); FOG: at the
+  minimums (the radio altimeter's bug, `DESK.dh`) the runway must be in sight, on some 1.5 % of arrivals it is not. The round
+  is flown by the usual phases CLIMB, CRUISE, APPROACH. At most two; after the second in fog, elsewhere.
+- **Elsewhere** (`divert(why)`): CLOSED, ILL, FOG. Where it was going is kept in `st.back`: the next flight goes there by itself.
+- The flare differs from landing to landing (`hand`): that is what the marks in the book live on; the sink is told against the runway's slope.
+- Pages of BOOK: `DESK.view`.
 
 ## Testing
 - `tests/webgpu.spec.js` runs on real WebGPU (project `webgpu`, headed under xvfb, hence `--init` in tools/test.ps1: without it
