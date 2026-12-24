@@ -85,7 +85,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=46`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=47`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view

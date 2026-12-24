@@ -719,7 +719,7 @@ const SOUND = {
       h = [...(station || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7),
       atc = who === 'atc',
       v = atc && others.length ? others[h % others.length] : ours,
-      u = new SpeechSynthesisUtterance(ATC.aloud(text));
+      u = new SpeechSynthesisUtterance(ATC.aloud(text, CFG.call));
     u.voice = v;
     u.lang = v.lang;
     u.rate = atc ? 1.12 + (h % 5) * 0.03 : 1.2;

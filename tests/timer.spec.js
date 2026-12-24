@@ -77,7 +77,8 @@ test('under way: the time left is kept too, within what the way allows; another 
   f.events.length = 0;
   expect(f.go(other)).toBe('');
   expect(f.st.due).toBe(null);
-  expect(f.events.some(e => e.k === 'TIMEOFF')).toBe(true);
+  // (and says why)
+  expect(f.events.find(e => e.k === 'TIMEOFF')).toMatchObject({ why: 'NEW', min: 60 });
 });
 
 test('typed on the keys: the terminal counts down, the clock’s small window too, and it says when the time is up', async ({

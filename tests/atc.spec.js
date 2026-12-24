@@ -92,6 +92,24 @@ test('a line of the log as it is spoken', () => {
     ['REROUTE TO UACC, SQUAWK 4513', 'reroute to uniform alpha charlie charlie, squawk four five one three'],
   ])
     expect(ATC.aloud(line)).toBe(said);
+  // the callsign: three letters by their names and three figures, whatever it is
+  for (const [call, line, said] of [
+    [
+      'TANGENT 417',
+      'TANGENT 417, CLIMB FL 350',
+      'tango alpha november four one seven, climb flight level three five zero',
+    ],
+    ['TANGENT 417', 'CLEARED TO LAND 23R, 417', 'cleared to land two three right, four one seven'],
+    [
+      'TANGENT 417',
+      'ST. PETERSBURG TOWER, TANGENT 417, ESTABLISHED ILS 10R',
+      'saint petersburg tower, tango alpha november four one seven, established I L S one zero right',
+    ],
+    ['KLM 1023', 'KLM 1023, SQUAWK 1023', 'kilo lima mike one zero two, squawk one zero two three'],
+    ['BLUE BIRD', 'ROGER, BIRD', 'roger, bravo lima uniform'],
+    ['77', '77, WIND 230', 'seven seven, wind two three zero'],
+  ])
+    expect(ATC.aloud(line, call), line).toBe(said);
   // all that is said on a flight can be said: nothing but letters and a few signs, no word spelt for want of small ones
   for (const l of listen('UAAA', 'UACC').filter(l => l.who === 'atc' || l.who === 'us'))
     expect(ATC.aloud(l.text), l.text).toMatch(/^[a-zILSQNHVORF ,.'?!-]+$/);

@@ -279,7 +279,7 @@ const FLIGHT = (() => {
     function aim() {
       if (Math.abs(st.ms - aimed) < 3000) return;
       aimed = st.ms;
-      if (st.miss) return void late();
+      if (st.miss) return void late('AROUND');
       const left = (st.due - st.ms) / 3600e3,
         nm = high();
       let lo = 1,
@@ -296,10 +296,11 @@ const FLIGHT = (() => {
       const fixed = lasts(Math.min(nm, 1e9), st.aim) - lasts(Math.max(0, nm - FINE), st.aim);
       st.trim = hold((lasts(nm, st.aim) - fixed) / Math.max(0.01, left - fixed), 0.7, 1.7);
     }
-    function late() {
+    /* it cannot be kept: `why` NEW (another airport was chosen), AROUND, ELSEWHERE */
+    function late(why) {
       if (!st.due) return;
       st.due = null;
-      say('TIMEOFF');
+      say('TIMEOFF', { why, min: st.mins });
     }
     /* the stand it is parked at: its place */
     function park() {
@@ -339,7 +340,7 @@ const FLIGHT = (() => {
       if (!b) return 'NOT IN DATA BASE';
       if (st.to === b.icao) return 'ALREADY GOING THERE';
       // (another airport: the time chosen before does not hold for it)
-      if (st.due && st.phase !== 'APPROACH') late();
+      if (st.due && st.phase !== 'APPROACH') late('NEW');
       if (AIRBORNE.includes(st.phase)) {
         const why = reroute(b);
         if (!why) st.back = st.goal = null;
@@ -864,7 +865,7 @@ const FLIGHT = (() => {
     }
     function divert(why, lat = st.lat, lon = st.lon) {
       const goal = st.to;
-      late();
+      late('ELSEWHERE');
       for (const a of others(lat, lon).slice(0, 14)) {
         if (reroute(a, null, '')) continue;
         st.ap = null;

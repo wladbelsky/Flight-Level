@@ -299,7 +299,7 @@ test('the controllers speak only when that is switched on; a height goes before 
     last: 'fifty',
   });
   expect(r.texts.slice(0, 2)).toEqual([
-    'tangent four one seven, wind two three zero',
+    'tango alpha november four one seven, wind two three zero',
     'cleared to land two three right, four one seven',
   ]);
   expect(r.voices[1]).toBe('David');

@@ -45,6 +45,7 @@ const ATC = (() => {
       .replace(/([ -](DE|LA|DU|DES|MILITARY))+$/, '');
   }
   const span = min => (min < 100 ? `${min} MINUTES` : `${Math.floor(min / 60)} H ${String(min % 60).padStart(2, '0')}`),
+    short = min => (min < 100 ? `${min} MIN` : span(min)),
     clock = ms => {
       const d = new Date(ms);
       return String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
@@ -72,7 +73,28 @@ const ATC = (() => {
     figures = s => [...s].map(c => FIG[+c]).join(' '),
     spelt = s =>
       [...s].map(c => (/\d/.test(c) ? FIG[+c] : /[A-Z]/.test(c) ? ALPHA[c.charCodeAt(0) - 65] : ' ')).join(' ');
-  const aloud = text =>
+  /* The callsign is the user's own, any word at all: said by its first three letters and three figures (the user, 2026-12-24: Tango
+     Alpha November Four One Seven), so that it can be put together of recorded pieces. → [all of it, its short end] */
+  const signed = call => {
+    const l = call.replace(/[^A-Z]/g, '').slice(0, 3),
+      n = call.replace(/\D/g, '').slice(0, 3);
+    return [[spelt(l), figures(n)].filter(Boolean).join(' '), n ? figures(n) : spelt(l)];
+  };
+  const aloud = (text, call = '') => {
+    if (!call) return words(text);
+    const [whole, end] = signed(call),
+      last = call.split(' ').pop();
+    // (we end an answer with its last word)
+    return text
+      .split(call)
+      .map((t, i, all) =>
+        i === all.length - 1 && t.endsWith(', ' + last) ? words(t.slice(0, -last.length)) + ' ' + end : words(t)
+      )
+      .join(` ${whole}`)
+      .replace(/ ([,.])/g, '$1')
+      .trim();
+  };
+  const words = text =>
     text
       .split(/\s+/)
       .map((w, i, all) => {
@@ -278,7 +300,12 @@ const ATC = (() => {
           'head',
           `${span(e.min)} ARE UP${Math.abs(e.late) < 90 ? '' : `, ${Math.round(Math.abs(e.late) / 60)} MIN ${e.late > 0 ? 'LATE' : 'EARLY'}`}`
         ),
-      TIMEOFF: e => put(e.ms, 'crew', 'THE TIME CHOSEN DOES NOT HOLD ANY MORE'),
+      TIMEOFF: e =>
+        put(
+          e.ms,
+          'crew',
+          `${short(e.min)} TIMER CANCELLED: ${{ NEW: 'NEW DESTINATION', AROUND: 'GOING AROUND, LANDING LATER', ELSEWHERE: 'LANDING ELSEWHERE' }[e.why]}`
+        ),
       FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
       FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
       ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),
