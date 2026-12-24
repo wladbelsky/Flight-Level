@@ -276,13 +276,41 @@ test('the recording is asked for with the first click, not before, and its loops
       })
     )
   );
-  expect(Object.keys(r)).toEqual(['idle', 'thrust', 'cruise', 'dirty', 'rattle']);
+  expect(Object.keys(r)).toEqual(['idle', 'thrust', 'cruise', 'dirty', 'rattle', 'fuel']);
   for (const k in r) {
     expect(r[k].sec, k).toBe(11);
     expect(r[k].rms, k).toBeGreaterThan(0.06);
     expect(r[k].rms, k).toBeLessThan(0.15);
     expect(r[k].seam, k).toBeLessThanOrEqual(1.3);
   }
+});
+
+test('the tanks being filled are heard: the hose on, the pump, the hose off, then quiet', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&seed=3' });
+  await wp.eval(ears);
+  const r = await wp.eval(async () => {
+    const st = FLY.st,
+      calls = [],
+      hose = SOUND.hose;
+    SOUND.hose = on => {
+      calls.push(on);
+      hose.call(SOUND, on);
+    };
+    Object.assign(st, { phase: 'PARK', fuel: 10000, load: 10000, pump: 500 });
+    let from = null;
+    const b = await hear(26, t => {
+      panel({});
+      if (t > 2 && from === null) {
+        st.load = 17500;
+        from = t;
+      }
+      if (from !== null) st.fuel = Math.min(st.load, 10000 + 500 * (t - from));
+    });
+    return { calls, before: loud(b, 1, 2).db, during: loud(b, 8, 15).db, after: loud(b, 23, 26).db };
+  });
+  expect(r.calls).toEqual([true, false]);
+  expect(r.during).toBeGreaterThan(r.before + 10);
+  expect(r.after).toBeLessThan(r.before + 2);
 });
 
 test('keys and knobs click under the hand; hours flown on in a moment make no sound', async ({ wp, page }) => {

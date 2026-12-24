@@ -68,6 +68,10 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* the breakers beside the panel, on a wide screen by day and at night */
+  { name: 'wide-breakers', query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600', w: 2560, h: 1080 },
+  { name: 'wide-night', query: 'from=EGLL&to=LIRF&seed=4&hour=1&ahead=2600', w: 2560, h: 1080 },
+  { name: 'wide-most', query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600', w: 3840, h: 1080 },
   /* the README's pictures; `doc`: a shot's copy in docs/screens */
   {
     name: 'readme-1-cruise',
@@ -270,6 +274,30 @@ for (const name of ['sound', 'sound-airframe'])
     }, name);
     fs.writeFileSync(path.join(OUT, name + '.wav'), Buffer.from(b64, 'base64'));
   });
+
+/* the tanks being filled on the stand (review/sound-fuel.wav) */
+test('sound-fuel', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&seed=3&q=low' });
+  await wp.eval(ears);
+  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+  const b64 = await wp.eval(async () => {
+    let went = false;
+    return wav(
+      await hear(
+        50,
+        t => {
+          if (!went && t > 3) {
+            went = true;
+            FLY.go('EGLL');
+          }
+          step(1 / 30);
+        },
+        { rate: 24000 }
+      )
+    );
+  });
+  fs.writeFileSync(path.join(OUT, 'sound-fuel.wav'), Buffer.from(b64, 'base64'));
+});
 
 /* every creak of js/data/cabin.js, five seconds each, over the hum of the cruise (review/sound-creaks.wav) */
 test('sound-creaks', async ({ wp }) => {

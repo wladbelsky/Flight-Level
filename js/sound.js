@@ -85,17 +85,20 @@ const SOUND = {
       ch.forEach((d, i) => b.copyToChannel(d, i));
       s.buffer = b;
       s.loop = true;
-      s.connect(g);
+      // (the fuel runs outside, under the floor)
+      (k === 'fuel' ? s.connect(this.filter('lowpass', 1300)) : s).connect(g);
       s.start(0, Math.random() * b.duration);
       rec[k] = { g: g.gain, f: s.playbackRate };
     }
     this.V.rec = rec;
-    this.V.creaks = DATA_CABIN.creaks.map(o => {
+    const piece = o => {
       const d = this.unpack(...o),
         b = this.ctx.createBuffer(1, d.length, DATA_CABIN.creakRate);
       b.copyToChannel(d, 0);
       return b;
-    });
+    };
+    this.V.creaks = DATA_CABIN.creaks.map(piece);
+    this.V.cutoff = piece(DATA_CABIN.cutoff);
   },
   /* IMA ADPCM as tools/cabin.spec.js packs it, from the state p, q → samples */
   unpack(b64, p = 0, q = 0) {
@@ -148,6 +151,10 @@ const SOUND = {
     V.rain = this.bed('white', { type: 'lowpass', f: 6500, low: 1800 });
     V.rattle = this.bed('pink', { type: 'bandpass', f: 1150, q: 2.5, at: 3 });
     V.pump = this.tone([0, 1, 0.6, 0.45, 0.3, 0.2], { cut: 700, f: 150, pan: 0.1 });
+    // the tanks being filled (the user, 2026-12-24): the lorry's pump, felt through the wing; the fuel in the pipes, its gurgle
+    V.lorry = this.tone([0, 1, 0.7, 0.2, 0.35, 0.1, 0.12], { cut: 360, f: 49, pan: 0.5 });
+    V.flow = this.bed('pink', { type: 'bandpass', f: 520, q: 0.9, pan: 0.45, at: 3.7 });
+    V.gurgle = this.bed('brown', { type: 'bandpass', f: 190, q: 2.2, pan: 0.35, at: 1.9 });
     V.flaps = this.tone([0, 1, 0.3, 0.3], { cut: 900, f: 235, pan: 0.2 });
   },
   volume(now) {
@@ -284,6 +291,7 @@ const SOUND = {
     const moves = (k, on) => (this.turns[k] = on ? 0.25 : Math.max(0, this.turns[k] - dt)) > 0;
     this.to(V.flaps.g, moves('flaps', Math.abs(S.flap - this.flap) > 1e-4) ? 0.02 : 0, 0.09);
     this.to(V.pump.g, moves('pump', Math.abs(gear - this.legs) > 1e-5) ? 0.032 : 0, 0.12);
+    this.fuelling(dt);
     this.flap = S.flap;
     this.legs = gear;
   },
@@ -321,6 +329,30 @@ const SOUND = {
       this.blowT = 0.25 + 0.5 * Math.random();
     }
   },
+  /* The tanks being filled, on the stand: `full` 0 … 1 how far it runs. The pump comes up to speed as the hose is on, the pipes
+     sing higher as the tanks fill, and it runs down before the valve shuts */
+  full: 0,
+  fuelling(dt) {
+    const st = FLY.st,
+      V = this.V,
+      left = st.phase === 'PARK' && st.load > st.fuel ? (st.load - st.fuel) / (st.pump || 500) : 0,
+      want = left > 1.5 ? 1 : 0;
+    this.full += clamp(want - this.full, -dt / 1.6, dt / 2.6);
+    const k = this.full * this.full * (3 - 2 * this.full),
+      done = st.load > 0 ? clamp(st.fuel / st.load, 0, 1) : 0,
+      wander = wave(T, 7, 11)[0];
+    // (a real flow where there is the recording: a car's, played slower for a pipe as wide as an arm)
+    const own = V.rec ? 0.3 : 1;
+    if (V.rec) {
+      this.to(V.rec.fuel.g, 0.5 * k);
+      this.to(V.rec.fuel.f, 0.66 + 0.2 * done + 0.015 * wander, 0.4);
+    }
+    this.to(V.lorry.g, 0.05 * k);
+    this.to(V.lorry.f, 22 + 27 * k + 0.5 * wander);
+    this.to(V.flow.g, own * 0.085 * k * (1 + 0.15 * wander));
+    this.to(V.flow.f, 380 + 330 * done + 40 * wander, 0.3);
+    this.to(V.gurgle.g, own * 0.16 * k * (0.55 + 0.45 * wave(T, 1.7, 12)[0]), 0.12);
+  },
   /* how much of each loop: idling, thrust, clean in the air, gear and flaps out; → is there a recording at all */
   beds(S, q, gear) {
     const R = this.V.rec;
@@ -357,6 +389,7 @@ const SOUND = {
         legs: S.gear.map(g => (g >= 1 ? 1 : g <= 0 ? 0 : 0.5)),
         lever: S.lever,
         belts: lamp('seatbelt'),
+        hose: FLY.st.phase === 'PARK' && FLY.st.load > FLY.st.fuel,
         alt: lamp('altalert'),
         bad: S.bad.join(),
         ra: S.ra,
@@ -372,6 +405,7 @@ const SOUND = {
     );
     if (now.lever !== was.lever) this.lever();
     if (now.belts !== was.belts) this.chime();
+    if (now.hose !== was.hose) this.hose(now.hose);
     if (now.alt && !was.alt) this.chord();
     if (now.bad !== was.bad) {
       const had = was.bad.split(','),
@@ -540,6 +574,24 @@ const SOUND = {
       this.creak(0.6 + 0.4 * k);
       this.rest = 2 + 3 * Math.random();
     }
+  },
+  /* the hose's coupling goes on and locks, the valve opens; or the valve shuts and it comes off */
+  hose(on) {
+    const at = on ? [0, 0.42, 1.1] : [0, 1.3, 1.75];
+    if (!on && this.V.cutoff) {
+      const s = this.ctx.createBufferSource(),
+        v = this.ctx.createGain();
+      s.buffer = this.V.cutoff;
+      s.playbackRate.value = 0.75;
+      v.gain.value = 0.4;
+      s.connect(this.filter('lowpass', 1800)).connect(v).connect(this.hum);
+      s.start();
+    }
+    at.forEach((t, i) => {
+      const valve = i === (on ? 2 : 0);
+      this.hit({ f: valve ? 92 : 128, at: t, len: valve ? 0.3 : 0.13, g: valve ? 0.4 : 0.26, out: 'hum' });
+      this.puff({ f: valve ? 300 : 1250, q: 1.4, at: t, len: 0.06, g: 0.5, kind: 'pink', pan: 0.5, out: 'hum' });
+    });
   },
   /* the wheels touch: the main ones, a moment after each other, then the nose's; harder the faster it sank, ft/min */
   touch(fpm) {

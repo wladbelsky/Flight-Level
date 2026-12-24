@@ -64,7 +64,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/mcp.js` | `MCP`: the autopilot's strip, wide and narrow |
 | `js/nd.js` | `ND`: the map's module and drawing: `draw(S, D)` 5 times a second; the ground under it (`paint`: terrain, coasts, airways) a picture north up, drawn in slices (`work(ms)`) when the aeroplane has moved 60 px on, at once when a range or layer changes; `field` an airport's runways and taxiways; `room` keeps names off one another |
 | `js/cdu.js` | `SCREEN.tube`, `CDU`: the terminal's screen and keyboard |
-| `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides |
+| `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides, lettered by systems (`BREAKERS.SYSTEMS`; the user, 2026-12-24: numbers alone said nothing) |
 | `js/pages.js` | `PAGES.ALL`: the terminal's pages (`show()`, `key(side, i)`): LOG RTE DEPARR LEGS DIR PROG BOOK SETUP |
 | `js/save.js` | `SAVE`: the flight kept every 10 s and on leaving (`flightlevel.flight`), taken up again checked, flown on for the time away (≤ `CFG.maxAway` h) |
 | `js/transfer.js` | `CARRY`: the book and the flight as a code (`FLIGHT1-…`): copied on SETUP, put in by the drawer or the property `savecode` (loaded once) |
@@ -76,7 +76,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=36`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=37`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -182,6 +182,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The airframe (`frame`): creaks by `strain`, blows and `rattle` by `SHAKE.k`. The user on the synthesised creaks: a child's toy, then "just
   noise". So real ones, played slower; of twelve the user kept four. One creak at a time, a blow no harder than 0.55: together they were
   far too loud. `-g sound-creaks` → each one after another.
+- The tanks being filled (the user, 2026-12-24): `fuelling`, `hose`: a car's nozzle played slower, a pump under it, as long as `st.load > st.fuel`.
 - The recordings came through the user's other PC (branch `sounds-freesound` of the repository, not for `main`); Freesound cannot be reached here.
 - The heights are spoken by a voice of the machine itself (`mouth`: only `localService`, another would send the words away).
 - **Recordings: look where they come from, not only at the label.** FGMEMBERS/767-300 says GPL, but its `gear.wav` is signed Microsoft

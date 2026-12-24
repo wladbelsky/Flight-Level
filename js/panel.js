@@ -100,10 +100,37 @@ const PANEL = (() => {
   const BREAKERS = {
     mesh: null,
     list: [],
+    /* What they protect, by systems, as they are lettered in a cockpit (the user, 2026-12-24: numbers alone said nothing):
+       'WORD WORD amperes'; the last word but the number goes under the others */
+    SYSTEMS: {
+      RADIO:
+        'VHF 1 5|VHF 2 5|HF 1 15|HF 2 15|VOR 1 2|VOR 2 2|DME 1 1|DME 2 1|ADF 1 1|ADF 2 1|XPDR 1 3|XPDR 2 3|SELCAL 1|INTERCOM 2|AUDIO CAPT 1|AUDIO F/O 1|VOICE REC 1|MARKER BCN 1',
+      INSTRUMENTS:
+        'ADI CAPT 2|ADI F/O 2|HSI CAPT 2|HSI F/O 2|COMPASS 1 1|COMPASS 2 1|AIR DATA 1 3|AIR DATA 2 3|ALTIM CAPT 1|ALTIM F/O 1|RADIO ALT 2|VERT SPEED 1|TURN & SLIP 1|CLOCK 1|MAP DISPLAY 7½|FLIGHT REC 3',
+      AUTOPILOT:
+        'A/P CMD A 5|A/P CMD B 5|A/P SERVO 3|FLT DIR 1 2|FLT DIR 2 2|AUTO THROTTLE 5|YAW DAMP 3|MACH TRIM 2|STAB TRIM 7½|ILS 1 2|ILS 2 2|TERMINAL 5|KEYBOARD 1|MODE PANEL 3',
+      ENGINES:
+        'START 1 5|START 2 5|IGN L 1 3|IGN R 1 3|IGN L 2 3|IGN R 2 3|N1 IND 1|EGT IND 1|OIL PRESS 1|OIL QTY 1|OIL TEMP 1|REVERSE 1 5|REVERSE 2 5|VIB IND 1|FIRE DET 1 2|FIRE DET 2 2|FIRE EXT 1 5|FIRE EXT 2 5',
+      FUEL: 'PUMP L FWD 10|PUMP L AFT 10|PUMP R FWD 10|PUMP R AFT 10|PUMP CTR L 15|PUMP CTR R 15|X-FEED VALVE 3|SPAR VLV 1 5|SPAR VLV 2 5|FLOW 1 1|FLOW 2 1|QTY IND 2|TEMP IND 1|HEAT 1 3|HEAT 2 3|FUELING CTRL 5',
+      HYDRAULICS:
+        'PUMP A 25|PUMP B 25|STBY PUMP 25|PRESS A 1|PRESS B 1|QTY IND 1|SHUTOFF A 3|SHUTOFF B 3|OVHT WARN 1|RUDDER STBY 5',
+      'GEAR & FLAPS':
+        'GEAR CTRL 5|GEAR IND 2|GEAR WARN 2|NOSE STEER 3|ANTI SKID L 5|ANTI SKID R 5|AUTO BRAKE 5|BRAKE TEMP 1|FLAP CTRL 5|FLAP IND 1|SLAT CTRL 5|SPOILER 5|AIR GND 2',
+      ELECTRICAL:
+        'GEN 1 CTRL 5|GEN 2 CTRL 5|APU GEN 5|BUS TIE 1 3|BUS TIE 2 3|BATTERY 25|BATT CHGR 25|TR 1 25|TR 2 25|INVERTER 25|EXT POWER 5|STBY BUS 10|VOLT METER 1',
+      'AIR SYSTEMS':
+        'PACK L 5|PACK R 5|BLEED 1 3|BLEED 2 3|TEMP CTRL 2|CABIN PRESS 3|OUTFLOW VALVE 5|RECIRC FAN 10|EQUIP COOL 7½|ALT WARN 1|DUCT OVHT 1',
+      'ICE & RAIN':
+        'PITOT L 5|PITOT R 5|STATIC HEAT 5|WINDOW L 15|WINDOW R 15|WING A/I 5|ENG 1 A/I 5|ENG 2 A/I 5|WIPER L 10|WIPER R 10|ICE DET 3|RAIN REP 3',
+      LIGHTS:
+        'LANDING L 15|LANDING R 15|TAXI 10|STROBE 7½|BEACON 5|NAV LT 5|LOGO 5|WING LT 5|PANEL CAPT 7½|PANEL F/O 7½|FLOOD 5|DOME 3|MAP LT 2|LAMP TEST 1',
+      'CABIN & WARNING':
+        'SEAT BELTS 2|NO SMOKE 2|PASS ADDR 5|CREW CALL 2|DOOR WARN 1|MASTER CAUT 2|CONFIG WARN 2|STALL WARN 5|GPWS 3|ALT ALERT 1|OXYGEN 3|GALLEY 25|WATER HEAT 10|LAV SMOKE 1',
+    },
+    ROWS: 4, // of breakers to a system, five in a row, under its name
     build(root, half) {
       const list = (this.list = []),
-        rnd = seeded(31),
-        AMPS = ['1', '2', '3', '5', '5', '7½', '10', '15', '25'],
+        said = [],
         cap = KIT.turn(
           [
             [0.5, 0],
@@ -114,23 +141,48 @@ const PANEL = (() => {
             [0, 0.68],
           ],
           16
-        );
-      for (let i = 0; i < 17; i++)
-        for (let j = 0; j < 15; j++)
-          for (const e of [-1, 1]) if (rnd() > 0.07) list.push([e * (half + 3.2 + i * 2.35), 14 - j * 2.5]);
+        ),
+        names = Object.keys(this.SYSTEMS),
+        W = 11.75, // a system's width, H its height
+        H = 12.5;
+      // three systems one under another, four times to either side (the last ones come into sight on 32 : 9)
+      for (let k = 0; k < 4; k++)
+        for (const e of [-1, 1])
+          for (let j = 0; j < 3; j++) {
+            const name = names[(k * 6 + (e > 0 ? 3 : 0) + j) % names.length],
+              left = e * (half + 1.3 + (k + 0.5) * W) - W / 2,
+              top = 15.1 - j * H,
+              all = this.SYSTEMS[name].split('|');
+            said.push([name, left + W / 2, top, 0.42]);
+            all.slice(0, this.ROWS * 5).forEach((t, i) => {
+              const [, what, amps] = /^(.*) (\S+)$/.exec(t),
+                x = left + 1.18 + (i % 5) * 2.35,
+                y = top - 1.35 - Math.floor(i / 5) * 2.75;
+              list.push([x, y, amps]);
+              // (two lines where it is long: the break nearest the middle)
+              const cut = [...what.matchAll(/ /g)]
+                .map(m => m.index)
+                .sort((a, b) => Math.abs(a - what.length / 2) - Math.abs(b - what.length / 2))[0];
+              said.push([what.length > 7 && cut ? what.slice(0, cut) + '\n' + what.slice(cut + 1) : what, x, y, 0]);
+            });
+          }
       list.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]));
       const m = (this.mesh = new THREE.InstancedMesh(cap, KIT.M.black, list.length)),
         M = new THREE.Matrix4();
-      list.forEach(([x, y], i) => {
+      list.forEach(([x, y, amps], i) => {
         m.setMatrixAt(i, M.makeTranslation(x, y, 0));
         KIT.sootDisc(x, y, 0.5, 0.2, 0.9);
-        KIT.LETTER.print(AMPS[Math.floor(rnd() * AMPS.length)], x, y, 0.68, 0.24);
+        KIT.LETTER.print(amps, x, y, 0.68, 0.24);
       });
+      for (const [t, x, y, size] of said)
+        KIT.LETTER.print(t, x, size ? y : y - (t.includes('\n') ? 1.1 : 0.87), 0, size || 0.31);
       for (const e of [-1, 1])
         for (let k = 0; k < 4; k++) {
-          const x = e * (half + 3.2 + k * 11.75 - 1.9);
-          KIT.put('white', new THREE.PlaneGeometry(0.06, 36), x + (e < 0 ? 0.0 : 0), -3.5, 0.012);
+          const x = e * (half + 1.3 + k * W);
+          KIT.put('white', new THREE.PlaneGeometry(0.06, 36), x, -3.5, 0.012);
           for (const y of [16, -22]) KIT.screw(x, y, 0, 1.15);
+          for (const j of [1, 2])
+            KIT.put('white', new THREE.PlaneGeometry(W - 1, 0.05), x + (e * W) / 2, 15.1 - j * H + 0.75, 0.012);
         }
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
