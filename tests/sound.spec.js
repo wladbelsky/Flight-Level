@@ -277,62 +277,137 @@ test('a height is heard over the cabin on the approach, on small loudspeakers to
   expect(r[1]).toBeLessThan(1);
 });
 
-test('the controllers speak only when that is switched on; a height goes before them', async ({ wp }) => {
-  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
-  await wp.page.addScriptTag({ path: 'js/data/calls.js' });
-  const r = await wp.eval(() => {
-    const said = [],
-      cut = [];
-    Object.defineProperty(window, 'speechSynthesis', {
-      configurable: true,
-      value: {
-        getVoices: () => ['David', 'Zira', 'Hazel'].map(name => ({ name, lang: 'en-US', localService: true })),
-        speak: u => said.push(u),
-        cancel: () => cut.push(said.length),
-      },
+test('the controllers speak: one after another, over the hum, off with the switch; a height goes before them', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'q=low' });
+  await wp.eval(ears);
+  for (const f of ['cabin', 'calls', 'voices']) await wp.page.addScriptTag({ path: `js/data/${f}.js` });
+  const r = await wp.eval(async () => {
+    SOUND.strain = () => 0;
+    const out = {};
+    let done = 0;
+    const b = await hear(24, t => {
+      SOUND.calls();
+      SOUND.voices();
+      panel({
+        n1: [55, 55.3],
+        ias: 142,
+        gs: 140,
+        ra: 130,
+        alt: 700,
+        vs: -700,
+        flap: 30,
+        phase: 'APPROACH',
+        lever: 1,
+        gear: [1, 1, 1],
+      });
+      if (t > 3 && !done++) {
+        out.set = SOUND.set.talk;
+        out.atc = SOUND.talk('atc', 'TANGENT 417, WIND 230 DEGREES 12 KNOTS, RWY 23R, CLEARED TO LAND', 'ALMATY TOWER');
+        out.ends = SOUND.free;
+        out.us = SOUND.talk('us', 'CLEARED TO LAND 23R, 417', 'ALMATY TOWER');
+        out.after = SOUND.free;
+        out.crew = SOUND.talk('crew', 'ONE THOUSAND, STABLE');
+        out.lasts = SOUND.lasts('us', 'CLEARED TO LAND 23R, 417');
+        SOUND.set.talk = false;
+        out.off = SOUND.talk('atc', 'TANGENT 417, WIND 230', 'X');
+        SOUND.set.talk = true;
+        SOUND.free += 100;
+        out.late = SOUND.talk('atc', 'TANGENT 417, WIND 230', 'X');
+        SOUND.free -= 100;
+      }
+      if (done && t > 6 && done < 1e6) {
+        done = 1e6;
+        SOUND.speak('one hundred');
+        out.duck = !!SOUND.saying && SOUND.air.length > 0;
+      }
     });
-    window.SpeechSynthesisUtterance = function (text) {
-      this.text = text;
-    };
-    SOUND.open(new OfflineAudioContext(2, 3200, 32000));
-    const talk = (who, text, on = 'ALMATY TOWER') => SOUND.talk(who, text, on),
-      out = { off: talk('atc', 'TANGENT 417, WIND 230') };
-    SOUND.set.atc = true;
-    out.on = talk('atc', 'TANGENT 417, WIND 230');
-    out.us = talk('us', 'CLEARED TO LAND 23R, 417');
-    out.crew = talk('crew', 'ONE THOUSAND, STABLE');
-    talk('atc', 'A');
-    talk('atc', 'B');
-    out.full = talk('atc', 'C');
-    out.texts = said.map(u => u.text);
-    out.voices = said.map(u => u.voice.name);
-    // a line that ends makes room; what a height has cut off does not count any more
-    said[0].onend();
-    out.room = SOUND.queue;
-    SOUND.calls();
-    SOUND.speak('fifty');
-    out.cut = cut.length;
-    said[1].onend();
-    out.queue = SOUND.queue;
-    SOUND.set.atc = false;
+    const c = new OfflineAudioContext(2, b.length, b.sampleRate),
+      s = c.createBufferSource(),
+      h = c.createBiquadFilter();
+    s.buffer = b;
+    h.type = 'highpass';
+    h.frequency.value = 350;
+    s.connect(h).connect(c.destination);
+    s.start();
+    const p = await c.startRendering();
+    out.over = loud(p, 3.3, 5.8).db - loud(p, 1, 2.8).db;
+    out.gap = loud(p, out.ends + 0.2, out.ends + 0.45).db - loud(p, 1, 2.8).db;
+    out.peak = loud(b, 0, 24).peak;
     return out;
   });
-  expect(r).toMatchObject({
-    off: false,
-    on: true,
-    us: true,
-    crew: false,
-    full: false,
-    room: 3,
-    cut: 1,
-    queue: 0,
+  expect(r).toMatchObject({ set: true, atc: true, us: true, crew: false, off: false, late: false, duck: true });
+  expect(r.ends).toBeGreaterThan(8);
+  expect(r.ends).toBeLessThan(18);
+  expect(r.after - r.ends).toBeGreaterThan(2.5);
+  expect(r.lasts).toBeGreaterThan(2500);
+  expect(r.over).toBeGreaterThan(6);
+  expect(r.gap).toBeLessThan(3);
+  expect(r.peak).toBeLessThan(1);
+});
+
+test('whatever is said on a flight is put together of what is recorded; only waypoints are spelt', async ({ wp }) => {
+  await wp.boot({ query: 'from=EGLL&to=LIRF&seed=3&events=often' });
+  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
+  const r = await wp.eval(() => {
+    const lines = [];
+    for (let i = 0; i < 16000 && FLY.st.phase !== 'SHUTDOWN'; i++) {
+      FLY.step(1);
+      LOG.take();
+      if (i % 4 === 0) {
+        T += 4;
+        TFC.tick();
+      }
+      for (const l of LOG.lines.splice(0)) lines.push(l);
+    }
+    const fixes = new Set(NAV.net.names.map(n => n.toLowerCase())),
+      odd = new Set(),
+      kinds = new Set(),
+      role = { atc: 'atc', oth: 'atc', us: 'us', otr: 'us' };
+    let n = 0;
+    for (const l of lines.filter(l => role[l.who])) {
+      const v = VOICE.rows(l.text, CFG.call, DATA_VOICES[role[l.who]]);
+      n++;
+      kinds.add(l.who);
+      for (const o of v.odd) if (!fixes.has(o)) odd.add(o + ' in ' + l.text);
+      if (v.row.some(q => !DATA_VOICES[role[l.who]][q.k])) odd.add('no piece: ' + l.text);
+    }
+    const say = (t, who = 'atc', cities) =>
+      VOICE.rows(t, 'TANGENT 417', DATA_VOICES[who], cities).row.map(q => q.k + (q.end ? '.' : ''));
+    return {
+      n,
+      kinds: [...kinds].sort(),
+      odd: [...odd],
+      wind: say('TANGENT 417, WIND 230 DEGREES 5 KNOTS'),
+      contact: say('CONTACT PARIS CONTROL 134.575'),
+      named: say('CONTACT PARIS CONTROL 134.575', 'atc', new Set(['paris'])).slice(0, 3),
+      to: say('CLEARED TO SAINT PETERSBURG VIA GUBAR'),
+      closed: say('PARIS IS CLOSED').length,
+    };
   });
-  expect(r.texts.slice(0, 2)).toEqual([
-    'tango alpha november four one seven, wind two three zero',
-    'cleared to land two three right, four one seven',
+  expect(r.odd).toEqual([]);
+  expect(r.n).toBeGreaterThan(40);
+  expect(r.kinds).toEqual(['atc', 'oth', 'otr', 'us']);
+  expect(r.wind).toEqual([
+    'tango',
+    'alpha',
+    'november',
+    'four',
+    'one',
+    'seven.',
+    'wind',
+    'two',
+    'three',
+    'zero',
+    'degrees',
+    'five',
+    'knots.',
   ]);
-  expect(r.voices[1]).toBe('David');
-  expect(r.voices[0]).not.toBe('David');
+  expect(r.contact).toEqual(['contact', 'control', 'one', 'three', 'four', 'decimal', 'five', 'seven', 'five.']);
+  expect(r.named).toEqual(['contact', 'paris', 'control']);
+  expect(r.to).toEqual(['cleared to destination', 'via', 'golf', 'uniform', 'bravo', 'alpha', 'romeo.']);
+  expect(r.closed).toBe(5);
 });
 
 test('the recording is asked for with the first click, not before, and its loops have no seam', async ({

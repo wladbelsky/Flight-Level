@@ -29,8 +29,8 @@ or take the autopilot's knobs in your own hands.
 - **A map** in four modes, from 640 miles down to the airfield: coasts, borders, terrain, airways, beacons, weather radar.
 - **A terminal** with pages for the route, its legs, the runways, a direct, the progress, the logbook, the settings.
 - **Sound, in a browser only**: the engines by their N1, the air, the wheels on the concrete, the gear, rain, creaks and blows in
-  rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings, and a
-  trial: *Controllers speak*, with the voices your system has.
+  rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings, and the
+  controllers can be switched off there.
 - **Other aircraft**: along the airways and into the airports round you, on the map as TCAS shows them and on the radio; all airlines are
   made up.
 - **Checklists** before the start, take-off and landing: the crew goes through them on the terminal, or you tick them first; they notice what

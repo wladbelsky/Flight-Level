@@ -3,28 +3,14 @@ The voice is nobody's: made with Ming-3.0-tts 0.5B (MIT) from a description in w
 lie on the branch `atc-voice`, voice-trial/heights/low. They are made equally loud and packed as js/sound.js `unpack` reads them.
     git show origin/atc-voice:voice-trial/heights/low/fifty.wav > data_src/audio/heights/fifty.wav   (and so on)
     python tools/build_calls.py"""
-import base64, json, math, os, struct, wave
+import json, math, os, struct, sys, wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'data_src', 'audio', 'heights')
 NAMES = ['one-thousand', 'five-hundred', 'one-hundred', 'fifty', 'forty', 'thirty', 'twenty', 'ten', 'minimums']
-STEP = [min(32767, int(7 * 1.1**i)) for i in range(89)]
-TURN = [-1, -1, -1, -1, 2, 4, 6, 8]
 LOUD = 0.13
-
-
-def pack(d):
-    """IMA ADPCM, four bits a sample, the lower half of a byte first"""
-    p = q = 0
-    out = bytearray((len(d) + 1) // 2)
-    for i, x in enumerate(d):
-        step, diff = STEP[q], x - p
-        c = min(7, abs(diff) * 4 // step)
-        m = (step * (2 * c + 1)) >> 3
-        p = max(-32768, min(32767, p - m if diff < 0 else p + m))
-        q = max(0, min(88, q + TURN[c]))
-        out[i >> 1] |= (c | (8 if diff < 0 else 0)) << (4 * (i & 1))
-    return base64.b64encode(bytes(out)).decode()
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+from adpcm import pack
 
 
 calls = {}

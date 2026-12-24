@@ -37,7 +37,7 @@ const SETTINGS = (() => {
       ['hum', 'Engines and air'],
       ['deck', 'Clicks and signals'],
       ['voice', 'Heights called out'],
-      ['atc', 'Controllers speak (a trial)'],
+      ['talk', 'Controllers speak'],
     ]) {
       const row = document.createElement('label'),
         name = document.createElement('span'),

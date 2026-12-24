@@ -20,7 +20,7 @@ Flight Level is free software under the GNU General Public License, version 3 (`
 | `js/data/cabin.js`: a loop of what rattles, from [airplane small int hum takeoff vibrate rattle](https://freesound.org/people/kyles/sounds/450588/) | kyles | CC0 1.0 |
 | `js/data/cabin.js`: a creak, from [Metallic Groan](https://freesound.org/people/johnzwick45/sounds/496836/) | hinchinbrook | CC0 1.0 |
 | `js/data/cabin.js`: three creaks, from [Submarine Creaking](https://soundbible.com/1625-Submarine-Creaking.html) | SoundBible | public domain |
-| `js/data/calls.js`: the heights called out: synthetic speech, made for this wallpaper with [Ming-3.0-tts 0.5B](https://github.com/inclusionAI/Ming-3.0-tts) from a description in words; no real person's voice | the model: inclusionAI | the model: MIT |
+| `js/data/calls.js`, `js/data/voices.js`: the heights called out, the controllers and the crew: synthetic speech, made for this wallpaper with [Ming-3.0-tts 0.5B](https://github.com/inclusionAI/Ming-3.0-tts) from a description in words; no real person's voice, no recording of real radio traffic | the model: inclusionAI | the model: MIT |
 
 The recordings in `js/data/cabin.js` were changed: cut, faded, joined at their ends, words taken out of the loops, made equally loud, packed smaller (`tools/cabin.spec.js`).
 

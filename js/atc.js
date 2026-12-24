@@ -162,12 +162,13 @@ const ATC = (() => {
   const squawk = t => String(1000 + (hash(t.trip + t.route.from + t.route.to) % 6000)).replace(/[89]/g, '3');
   function create(o = {}) {
     const st = o.st || { q: [], end: 0, on: '', sector: '', looked: 0, done: {} };
-    let call = o.call || 'TANGENT 417';
+    let call = o.call || 'TANGENT 417',
+      lasts = null; // (who, text) → ms a line takes if it is spoken, 0 if not (js/sound.js)
     /* put on the air: `text` said by `who`, no sooner than `after` s from `ms` nor before the last has done speaking */
     function put(ms, who, text, after = 0) {
       const at = Math.max(ms + after * 1000, st.end + 900);
       st.q.push({ ms: at, who, text });
-      st.end = at + 600 + text.length * 55;
+      st.end = at + ((lasts && lasts(who, text)) || 600 + text.length * 55);
     }
     /* a station speaks, we answer */
     function talk(ms, name, f, text, back, after = 3) {
@@ -753,6 +754,9 @@ const ATC = (() => {
       others,
       remark,
       tick,
+      set lasts(f) {
+        lasts = f;
+      },
       set call(c) {
         call = c;
       },

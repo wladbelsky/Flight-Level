@@ -56,7 +56,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → breakers → alarm → checks → trouble → music → techlog → desk → pages → save → transfer → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → voice → sound → breakers → alarm → checks → trouble → music → techlog → desk → pages → save → transfer → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -105,7 +105,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=65`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=67`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -202,10 +202,6 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   in use, one leaves between. Our runway is left to us (`ends[].at`), whoever would come within 2.6 nm and 850 ft of us is not there.
 - `TFC` in js/main.js asks once a second, for the map (`ND.others`) and for the controllers (`ATC.others`: lines `oth`, `otr`, dim). They say what that one is
   really doing, never into our own talk; `sighted` / `tell`: traffic information for us. Airlines are made up (`LINES`). `CFG.traffic` none | map | all.
-- The voices of the controllers: recorded pieces are being tried on the user's other PC (branch `atc-voice`); the callsign is said by three letters and
-  three figures, any word is possible there.
-
-## The breakers (stages 14, 16)
 - Names, amperes, systems: `PANEL.BREAKERS.SYSTEMS`. Two kinds of effect: `CB.DOES` is only shown, heard and said (`CB.dead(key)` where it shows, words in `WORDS`; tested:
   the same flight without them); `CB.CUTS` is felt by the flight: `FLY.st.cut` → `cut(key)` in js/flight.js (words in `FELT`). A key is cut when all of one of its groups are out.
 - **As on a real one, and it always lands** (tests/cuts.spec.js; 107 random flights with random cuts all did): on the ground no starter, spark, fuel or flaps → it waits (`stuck`);
@@ -266,7 +262,10 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The tanks being filled (the user, 2026-12-24): `fuelling`, `hose`: a car's nozzle played slower, a pump under it, as long as `st.load > st.fuel`.
 - The recordings came through the user's other PC (branch `sounds-freesound` of the repository, not for `main`); Freesound cannot be reached here.
 - The heights are called by a recorded voice (`js/data/calls.js`, 56 KB, `tools/build_calls.py`; made with a speech model, nobody's; chosen by the user on 2026-12-24,
-  branch `atc-voice`) through a loudspeaker of our own (`SOUND.calls`, `speak`). The controllers chosen there: `controller`, `crew`, the light radio; pieces or whole phrases is open.
+  branch `atc-voice`) through a loudspeaker of our own (`SOUND.calls`, `speak`). 
+- The controllers, we and the others are put together of pieces: `js/voice.js` (pure: which ones), `js/data/voices.js` (358 of them, 1.8 MB, `tools/build_voices.py`),
+  `SOUND.talk` (the radio, one after another, `free`); `ATC.lasts` lays the log out by how long a line really takes. The list to be recorded: branch `atc-voice-list`. No city is
+  recorded yet: "cleared to destination", the station alone. When they are: `VOICE.rows(…, cities)`. A new phrase in js/atc.js needs a new piece (a test says so).
 - **The controllers speak** (a trial, the user, 2026-12-24; off till switched on in the drawer: `SOUND.set.atc`): `ATC.aloud(text)` makes a line of the log
   speakable, `SOUND.talk` says it, a station a voice; no radio effect on the voice itself, the browser's speech cannot be led through ours.
 - **Recordings: look where they come from, not only at the label.** FGMEMBERS/767-300 says GPL, but its `gear.wav` is signed Microsoft

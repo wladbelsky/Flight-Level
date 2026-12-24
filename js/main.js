@@ -629,6 +629,7 @@ function startFlight() {
   if (kept) {
     FLY = kept.flight;
     ATIS = kept.atc;
+    ATIS.lasts = (who, text) => SOUND.lasts(who, text);
     FLY.st.often = CFG.often;
     FLY.st.pack = CFG.pack;
     LOG.take();
@@ -649,6 +650,7 @@ function startFlight() {
     seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
   });
   ATIS = ATC.create({ call: CFG.call });
+  ATIS.lasts = (who, text) => SOUND.lasts(who, text);
   if (URLQ.has('to')) FLY.go(URLQ.get('to'));
   if (URLQ.has('ahead'))
     for (let t = +URLQ.get('ahead'); t > 0; t--) {

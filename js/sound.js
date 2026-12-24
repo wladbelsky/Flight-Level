@@ -14,7 +14,7 @@
    A browser lets a page sound only after a click: till then there is no audio context at all. A hidden page is silent.
    `open(ctx)` builds it all on any context, an offline one as well: so the tests and the sound sheet hear it. */
 const SOUND = {
-  DEF: { on: true, hum: 55, deck: 65, voice: true, atc: false }, // engines and air; clicks and signals: %; the heights called out; the controllers speak
+  DEF: { on: true, hum: 55, deck: 65, voice: true, talk: true }, // engines and air; clicks and signals: %; the heights called out; the controllers speak
   set: {},
   ctx: null,
   was: null, // the panel a moment ago; null: only looked at, nothing sounds
@@ -41,7 +41,7 @@ const SOUND = {
     this.set[k] = v;
     STORE.set('sound', this.set);
     if (this.ctx) this.volume();
-    if (!this.set.on || !this.set.voice || (k === 'atc' && !v)) this.hush();
+    if (!this.set.on || !this.set.voice || (k === 'talk' && !v)) this.hush();
     this.wake();
   },
   unlock() {
@@ -50,12 +50,6 @@ const SOUND = {
     if (!this.ctx) {
       this.open(new A({ latencyHint: 'interactive' }));
       this.load();
-      // (some let a page speak only if it has once spoken at a touch)
-      if (this.set.atc && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.volume = 0;
-        speechSynthesis.speak(u);
-      }
     }
     this.wake();
   },
@@ -76,6 +70,7 @@ const SOUND = {
     for (const [f, done] of [
       ['cabin', () => this.records()],
       ['calls', () => this.calls()],
+      ['voices', () => this.voices()],
     ]) {
       const s = document.createElement('script');
       s.src = `js/data/${f}.js?v=${WATCH.V}`;
@@ -736,9 +731,16 @@ const SOUND = {
   speak(text) {
     const b = this.live && this.set.voice && !CB.dead('gpws') && this.V.calls && this.V.calls[text];
     if (!b) return;
-    // (a height that is still being said is out of date; and a height goes before whatever a controller is saying)
+    // (a height that is still being said is out of date)
     if (this.saying) this.saying.stop();
-    if (this.queue) this.hush();
+    // (whatever a controller is saying steps back for it)
+    if (this.V.set) {
+      const v = this.V.set.gain,
+        t = this.ctx.currentTime;
+      v.cancelScheduledValues(t);
+      v.setTargetAtTime(0.3, t, 0.03);
+      v.setTargetAtTime(1, t + b.duration, 0.12);
+    }
     const s = (this.saying = this.ctx.createBufferSource()),
       g = this.ctx.createGain();
     g.gain.value = 1.1;
@@ -747,57 +749,96 @@ const SOUND = {
     s.connect(g).connect(this.V.horn);
     s.start();
   },
-  /* a voice the machine itself has (the controllers' trial): a man's, as in the aeroplanes of that time, where the names tell */
-  mouth() {
-    const all = window.speechSynthesis
-        ? speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang))
-        : [],
-      is = v =>
-        (/David|Mark|Guy|Daniel|Alex|Fred|George|James|male/i.test(v.name) && !/female/i.test(v.name) ? 2 : 0) +
-        /^en.US/i.test(v.lang);
-    return all.sort((a, b) => is(b) - is(a))[0] || null;
+  /* The controllers, we, and the others on the frequency (the user, 2026-12-24), put together of recorded pieces (js/voice.js,
+     js/data/voices.js) and led through a radio of our own: narrow, pressed together, a click and a hiss as long as somebody holds his
+     button. One voice for all controllers, one for all pilots: each station and each callsign is a little higher or lower */
+  voices() {
+    if (typeof DATA_VOICES === 'undefined' || this.V.set) return;
+    const c = this.ctx,
+      press = c.createDynamicsCompressor(),
+      tube = c.createWaveShaper(),
+      chain = [
+        this.filter('highpass', 300, 0.8),
+        this.filter('highpass', 300, 0.6),
+        press,
+        tube,
+        this.filter('lowpass', 3100, 0.8),
+        this.filter('lowpass', 3100, 0.6),
+      ];
+    Object.assign(press.threshold, { value: -26 });
+    Object.assign(press.ratio, { value: 5 });
+    Object.assign(press.attack, { value: 0.003 });
+    Object.assign(press.release, { value: 0.12 });
+    tube.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 1.8) / Math.tanh(1.8));
+    this.V.set = c.createGain();
+    chain.reduce((a, b) => a.connect(b), this.V.set).connect(this.deck);
+    this.V.said = new Map();
   },
-  /* A trial (the user, 2026-12-24): the controllers and our answers spoken, off till it is switched on. Each station has a voice of
-     its own as far as the machine has several, ours is another; a hiss lies under it as long as somebody holds his button.
-     → is it spoken */
-  queue: 0, // how many lines wait or are being said
+  /* the piece itself, as it is wanted or else in the other tone */
+  piece(role, q) {
+    const p = DATA_VOICES[role][q.k];
+    return p[q.end ? 'end' : 'mid'] || p.mid || p.end;
+  },
+  /* a line, on the clock: null if it cannot be said */
+  line(who, text) {
+    if (!this.live || !this.set.talk || !this.V.set) return null;
+    const role = { atc: 'atc', oth: 'atc', us: 'us', otr: 'us' }[who];
+    if (!role) return null;
+    const { row } = VOICE.rows(text, CFG.call, DATA_VOICES[role]);
+    return { role, ...VOICE.timed(row, q => (this.piece(role, q).length * 1.5) / DATA_VOICES.rate) };
+  },
+  /* how long a line takes, ms (0: it is not spoken): the controllers' talk is laid out by it (js/atc.js `put`) */
+  lasts(who, text) {
+    const l = this.line(who, text);
+    return l ? 1000 * (l.sec + 0.3) : 0;
+  },
+  free: 0, // when the frequency is free again, on the context's clock
+  air: [], // what is being said
+  LATE: 25, // s: what would come later than that is left to the log
+  /* → is it spoken */
   talk(who, text, station) {
-    if (!this.live || !this.set.atc || (who !== 'atc' && who !== 'us')) return false;
-    const ours = this.mouth();
-    // (more than can be said: the log has it)
-    if (!ours || this.queue > 3) return false;
-    const all = speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang)),
-      others = all.filter(v => v.name !== ours.name),
-      h = [...(station || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7),
-      atc = who === 'atc',
-      v = atc && others.length ? others[h % others.length] : ours,
-      u = new SpeechSynthesisUtterance(ATC.aloud(text, CFG.call));
-    u.voice = v;
-    u.lang = v.lang;
-    u.rate = atc ? 1.12 + (h % 5) * 0.03 : 1.2;
-    u.pitch = atc ? 0.85 + ((h >> 4) % 5) * 0.09 : 0.75;
-    u.volume = Math.min(1, this.set.deck / 85);
-    const round = this.round,
-      done = () => {
-        if (round !== this.round) return;
-        this.queue = Math.max(0, this.queue - 1);
-        this.hiss(0);
-        if (this.live) this.puff({ f: 1700, q: 1.2, len: 0.045, g: 0.3 });
-      };
-    u.onstart = () => {
-      if (round !== this.round || !this.live) return;
-      this.puff({ f: 1900, q: 0.9, hold: 0.05, len: 0.05, g: 0.24 });
-      this.hiss(atc ? 0.05 : 0.018);
-    };
-    u.onend = u.onerror = done;
-    this.queue++;
-    speechSynthesis.speak(u);
+    const l = this.line(who, text);
+    if (!l || !l.list.length) return false;
+    const c = this.ctx,
+      now = c.currentTime,
+      at = Math.max(now + 0.08, this.free + VOICE.TURN);
+    if (at - now > this.LATE) return false;
+    const ctl = l.role === 'atc',
+      far = who === 'oth' || who === 'otr' ? 0.55 : 1,
+      h = [...(ctl ? station || '' : who === 'us' ? '' : text.replace(/^.*, /, ''))].reduce(
+        (a, x) => (a * 31 + x.charCodeAt(0)) >>> 0,
+        7
+      ),
+      // (a voice a little higher is a little quicker: no more than one does not notice)
+      rate = who === 'us' ? 1 : 1 + (((h % 9) - 4) / 4) * (ctl ? 0.035 : 0.06),
+      sec = l.sec / rate,
+      g = c.createGain();
+    g.gain.value = far;
+    g.connect(this.V.set);
+    for (const q of l.list) {
+      const text = this.piece(l.role, q);
+      let b = this.V.said.get(text);
+      if (!b) {
+        const d = this.unpack(text);
+        b = c.createBuffer(1, d.length, DATA_VOICES.rate);
+        b.copyToChannel(d, 0);
+        this.V.said.set(text, b);
+      }
+      const s = c.createBufferSource();
+      s.buffer = b;
+      s.playbackRate.value = rate;
+      s.connect(g);
+      s.start(at + q.at / rate);
+      this.air.push(s);
+      s.onended = () => this.air.splice(this.air.indexOf(s), 1);
+    }
+    this.puff({ f: 1900, q: 0.9, at: at - now - 0.06, hold: 0.03, len: 0.04, g: 0.2 * far });
+    this.puff({ f: 1700, q: 1.2, at: at - now + sec + 0.03, len: 0.045, g: 0.26 * far });
+    this.V.hiss.g.setTargetAtTime((ctl ? 0.03 : 0.022) * far, at - 0.06, 0.015);
+    this.V.hiss.g.setTargetAtTime(0, at + sec + 0.05, 0.015);
+    this.free = at + sec;
     return true;
   },
-  hiss(g) {
-    if (this.ctx && this.V.hiss) this.V.hiss.g.setTargetAtTime(g, this.ctx.currentTime, 0.02);
-  },
-  round: 0,
   /* something is wrong that the flight has no sound of its own for (js/alarm.js) */
   alarm(k) {
     if (!this.live) return;
@@ -811,10 +852,14 @@ const SOUND = {
     this.hit({ f: out ? 240 : 170, len: 0.05, g: 0.22 });
   },
   hush() {
-    this.round++;
-    this.queue = 0;
-    this.hiss(0);
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    for (const s of this.air.splice(0)) {
+      s.onended = null;
+      s.stop();
+    }
+    this.free = 0;
+    if (!this.ctx || !this.V.hiss) return;
+    this.V.hiss.g.cancelScheduledValues(0);
+    this.V.hiss.g.setTargetAtTime(0, this.ctx.currentTime, 0.02);
   },
   minimums() {
     if (!this.live) return;
