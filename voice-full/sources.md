@@ -8,3 +8,14 @@ two recognisers read best (`voice-trial/made-by/voc.py`, `voc_pick.py`). Not che
 are invented, for the most part). Fifteen lines put together of the pieces were read back rightly by Whisper.
 
 Gaps in the lines the user accepted: 45 ms between pieces, 260 ms at a comma.
+
+## The cities (batch 2)
+
+`cities/<key, spaces as "-">.flac`: the 1098 busiest, the controller's voice alone, 16 kHz mono 16 bit FLAC, made on 2026-12-24 in the same way
+(`voice-trial/made-by/voc_city.py`). Each is there; none was checked by ear. For every take Whisper's likelihood of its own name was held against
+that of 120 others, the 60 spelt most like it among them (`voc_rank.py`): of the 1094 names the first round had, 1084 came first.
+
+Some 150 names were spoken from another spelling, because their own misleads an English voice (`say2.py`; `voc_city3.py` for the last twenty): Hue, Male, Iasi, Xi'an.
+**A few of these are said by their English name and not as the key is written**: Koln - Cologne, Goteborg - Gothenburg, Genova - Genoa, Venezia -
+Venice, Napoli - Naples, Bale - Basel, Oostende - Ostend, Suhaj - Sohag, Enegu - Enugu, Guyana City - Guayana City, Chisinau - Kishinau, Ad Dammam -
+Dammam, Ahl Angad - Angad.

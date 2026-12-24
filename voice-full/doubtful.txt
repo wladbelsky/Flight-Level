@@ -6,3 +6,30 @@ crew/stenfjord_mid | "Stentor", "stantard"
 crew/veluna_mid | "The Luna", "volune"
 crew/mach_mid | "Math", "mak"
 controller/feet_end | "Feed"
+
+# batch 2 (cities): said, but the recognisers did not take them for their name, or its first sound is unsure. Listen to these; nothing is missing.
+cities/gqeberha | "Okay, but huh" (meant: Keh-beh-ha)
+cities/es-senia | "Esenia"
+cities/colombier-saugnieu | "Colombia song you"
+cities/maun | "Mahoon"
+cities/jieyang | "Zhiyang"
+cities/lesquin | "Lescan"
+cities/na-thon | "Not done"
+cities/nis | "Nice", "nish" (meant: Neesh)
+cities/hue | "Way" (meant: Hway)
+cities/hagatna | "I got now"
+cities/beira | "Vera", "ver"
+cities/baku, bamako, batna, batam, bastia | b heard as v or m in some takes
+cities/perth | "Perth", "firt"
+cities/cagliari | "Tell your wreath" (meant: Kal-ya-ree)
+cities/ceske-budejovice | "Cesci Budaj obviously"
+cities/nowy-dwor-mazowiecki | "Novi for Mazoviuski"
+cities/ronchi-dei-legionari | "Ronquis de la Jean-Marie"
+cities/zgornji-brnik | "Zegorny be our Nick"
+cities/aomori | "I'm worried"
+cities/preah-sihanouk | "Brea, see you in Oak"
+cities/port-gentil | "poor John T" (meant: the French way)
+cities/ust-kamenogorsk | "Who's coming, Ogorsk?"
+cities/oranjestad | "Orenius died"
+cities/kaunas | "Connors"
+cities/umea | "Boomio"
