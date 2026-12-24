@@ -72,9 +72,29 @@ test('the tower’s frequency is the airport’s own', () => {
   expect(L).toContain('ALMATY TOWER ' + NAV.find('UAAA').freq.T.toFixed(3));
 });
 
-test('cities are called by short plain names', () => {
+test('cities are called by plain names, whole', () => {
   expect(ATC.city(NAV.find('EDDF'))).toBe('FRANKFURT');
   expect(ATC.city(NAV.find('KJFK'))).toBe('NEW YORK');
+  // (whole names: these were cut in the middle once)
+  for (const [k, name] of [
+    ['ULLI', 'ST. PETERSBURG'],
+    ['KFLL', 'FORT LAUDERDALE'],
+    ['SBGL', 'RIO DE JANEIRO'],
+    ['LEPA', 'PALMA DE MALLORCA'],
+    ['KSLC', 'SALT LAKE CITY'],
+    ['UWGG', 'NIZHNY NOVGOROD'],
+    ['VVTS', 'HO CHI MINH CITY'],
+    ['EGNT', 'NEWCASTLE'],
+    ['KDFW', 'DALLAS-FORT WORTH'],
+    ['LFRN', 'SAINT-JACQUES'],
+    ['BIEG', 'EGILSSTADIR'],
+  ])
+    expect(ATC.city(NAV.find(k)), k).toBe(name);
+  // nothing ends in a word that wants another after it
+  const torn = NAV.airports
+    .map(a => ATC.city(a))
+    .filter(c => /( |^)(ST\.?|SAINT|SAN|SANTA|SAO|LA|LE|EL|AL|DE|DEL|DA|DO|DOS|FORT|PORT|NEW|AIR|BASE)$/.test(c));
+  expect(torn.filter(c => !/^VIEUX FORT$/.test(c))).toEqual([]);
   const odd = NAV.airports.filter(a => !/^[A-Z0-9.' -]{2,16}$/.test(ATC.city(a)));
   // (a handful of long single words)
   expect(odd.map(a => ATC.city(a)).filter(c => c.length > 24 || c.length < 2)).toEqual([]);

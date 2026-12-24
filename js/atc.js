@@ -12,7 +12,7 @@ const ATC = (() => {
         .replace(/ß/g, 'ss')
         .replace(/[øØ]/g, 'o')
         .replace(/[łŁ]/g, 'l')
-        .replace(/[đĐ]/g, 'd')
+        .replace(/[đĐðÐ]/g, 'd')
         .replace(/[æÆ]/g, 'ae')
         .replace(/[ıİ]/g, 'i')
         .replace(/[^A-Za-z0-9 .'-]/g, ' ')
@@ -23,16 +23,26 @@ const ATC = (() => {
       for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
       return h >>> 0;
     };
-  /* a city as it is called on the air: short */
+  /* a city as it is called on the air. Whole, never in the middle (the user, 2026-12-24: St. Petersburg was "ST."): the
+     terminal has 28 columns. What goes is what is no name of a city (an air base, an island's lagoon in brackets) and the river
+     a town lies on */
+  const WIDE = 24,
+    BASE = /^(RAAF|RNZAF|RAF|JOINT) BASE /,
+    TAIL =
+      /( MILITARY)?( AIRPORT| AIR ?BASE| AIR FORCE (BASE|STATION)| NAVAL STATION| MARINE CORPS.*| AUTONOMOUS COUNTY)$/,
+    RIVER = / (AM|AN DER|UPON|SUR|BEI|OB) .*$/;
   function city(a) {
-    const n = plain((a.city || a.name).split(/[(,/]/)[0]).split(/\s+/);
-    let out = n[0] || a.icao;
-    for (const w of n.slice(1)) {
-      if (/^(AM|AN|DER|UPON|SUR|ON)$/.test(w) || (out + ' ' + w).length > 13) break;
-      out += ' ' + w;
-    }
-    // (Saint-Jacques-de-la-Lande: its first two parts will do)
-    return out.length > 16 ? out.split('-').slice(0, 2).join('-') : out;
+    const n = plain((a.city || a.name).split(/[(,/]| - /)[0])
+      .trim()
+      .replace(BASE, '')
+      .replace(TAIL, '')
+      .replace(RIVER, '');
+    if (n.length <= WIDE) return n || a.icao;
+    const cut = n.slice(0, WIDE + 1);
+    // (and what is left hanging)
+    return cut
+      .slice(0, Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('-'), 8))
+      .replace(/([ -](DE|LA|DU|DES|MILITARY))+$/, '');
   }
   const NAMES = { T: 'TOWER', G: 'GROUND', A: 'APPROACH', D: 'DEPARTURE', C: 'DELIVERY' };
   /* the frequency of a station: the airport's own, or one that is always the same for it */
