@@ -2,13 +2,13 @@
 /* The circuit breakers at work (the user, 2026-12-24). Pressed, one springs out and what it protects is dead; pressed again it is in.
    Now and then one trips by itself (js/events.js BREAKER). Those beside the panel (js/panel.js SYSTEMS: their names) come into sight on a
    wide screen only; the terminal's page CB lists them all, for every screen.
-   **Only what is shown, heard and said is touched, never the flight**: `apply(S)` gives the panel another picture of the same state,
+   Two kinds: DOES is what is shown, heard and said, the flight knows nothing of it: `apply(S)` gives the panel another picture of the same state,
    the hands run down in a second. Nothing of it is kept: whoever comes back finds all of them in (the user, 2026-12-24). An id is 'SYSTEM|NAME'. */
 const CB = {
   out: new Set(),
   ease: {}, // what is dead → 0 … 1: how far it has run down
   held: {}, // what stands still where it was
-  since: {}, // id → when it came out (T)
+  since: {}, // id → when it came out (s of the flight's clock)
   /* what a name (its first words) does: a key of DEAD, or several */
   DOES: {
     'ADI CAPT': 'adi',
@@ -54,8 +54,61 @@ const CB = {
     GPWS: 'gpws',
     'LANDING L': 'landlt',
     'LANDING R': 'landlt',
+    'PITOT L': 'pitot',
     'PANEL CAPT': 'back',
     FLOOD: 'flood',
+  },
+  /* What the flight itself feels (js/flight.js `cut`), as on a real one: on the ground nothing starts without them; in the air the engines
+     run on, and there is a spare way for everything else, so that it always lands. A key is cut when all of one of its groups are out */
+  CUTS: {
+    start0: [['ENGINES|START 1']],
+    start1: [['ENGINES|START 2']],
+    ign0: [['ENGINES|IGN L 1', 'ENGINES|IGN R 1']],
+    ign1: [['ENGINES|IGN L 2', 'ENGINES|IGN R 2']],
+    fuel0: [['FUEL|PUMP L FWD', 'FUEL|PUMP L AFT']],
+    fuel1: [['FUEL|PUMP R FWD', 'FUEL|PUMP R AFT']],
+    spar0: [['FUEL|SPAR VLV 1']],
+    spar1: [['FUEL|SPAR VLV 2']],
+    hydA: [['HYDRAULICS|PUMP A']],
+    hydB: [['HYDRAULICS|PUMP B']],
+    flap: [['GEAR & FLAPS|FLAP CTRL'], ['GEAR & FLAPS|SLAT CTRL']],
+    gear: [['GEAR & FLAPS|GEAR CTRL']],
+    rev0: [['ENGINES|REVERSE 1']],
+    rev1: [['ENGINES|REVERSE 2']],
+    skid0: [['GEAR & FLAPS|ANTI SKID L']],
+    skid1: [['GEAR & FLAPS|ANTI SKID R']],
+    autobrake: [['GEAR & FLAPS|AUTO BRAKE']],
+    spoiler: [['GEAR & FLAPS|SPOILER']],
+    press: [
+      ['AIR SYSTEMS|PACK L', 'AIR SYSTEMS|PACK R'],
+      ['AIR SYSTEMS|BLEED 1', 'AIR SYSTEMS|BLEED 2'],
+      ['AIR SYSTEMS|CABIN PRESS'],
+    ],
+    pitot: [['ICE & RAIN|PITOT L']],
+  },
+  FELT: {
+    start: 'STARTER',
+    ign: 'IGNITION, BOTH',
+    fuel: 'FUEL PUMPS, BOTH',
+    spar: 'FUEL TO START',
+    hyd: 'HYDRAULICS',
+    flap: 'FLAPS',
+    gear: 'LANDING GEAR',
+    rev: 'REVERSER',
+    skid: 'BRAKING',
+    autobrake: 'BRAKING',
+    spoiler: 'BRAKING',
+    press: 'CABIN AIR',
+    pitot: 'SPEED IN ICE',
+  },
+  cuts: [],
+  /* the keys of CUTS a breaker belongs to */
+  feels(id) {
+    return Object.keys(this.CUTS).filter(k => this.CUTS[k].some(g => g.includes(id)));
+  },
+  /* does it change anything that it is out? */
+  matters(id) {
+    return this.does(id).length > 0 || this.feels(id).some(k => this.cuts.includes(k));
   },
   /* … and in words, for the terminal's page */
   WORDS: {
@@ -99,9 +152,14 @@ const CB = {
     landlt: 'LANDING LIGHTS',
     back: 'PANEL LIGHTING',
     flood: 'FLOOD LIGHT',
+    pitot: 'SPEED IN ICE',
   },
   tells(id) {
-    const d = this.does(id);
+    const d = this.does(id),
+      f = this.feels(id)[0];
+    if (f) return this.FELT[f.replace(/[01AB]$/, '')] + (/AIR SYSTEMS\|(PACK|BLEED)/.test(id) ? ', BOTH' : '');
+    // (the other pilot's side, the second of two)
+    if (!d.length) return /F\/O|CMD B| 2$|CTR|STBY|SERVO/.test(id) ? 'STANDBY' : 'NOT SEEN HERE';
     return d.length > 3 ? 'MOST INSTRUMENTS' : d.length > 1 ? 'SPEED, ALTITUDE' : this.WORDS[d[0]] || '';
   },
   /* those that trip by themselves: something is seen of them, and nothing is spoilt */
@@ -122,6 +180,8 @@ const CB = {
     'GEAR & FLAPS|FLAP IND',
     'AUTOPILOT|FLT DIR 1',
     'LIGHTS|PANEL CAPT',
+    'HYDRAULICS|PUMP A',
+    'ICE & RAIN|PITOT L',
   ],
   /* all of them: [{ id, sys, name, amps }], as the panel letters them */
   get all() {
@@ -149,14 +209,17 @@ const CB = {
     if (was) this.out.delete(id);
     else {
       this.out.add(id);
-      this.since[id] = T;
+      this.since[id] = this.clock();
     }
     this.changed();
     SOUND.breaker(!was);
     return !was;
   },
+  clock: () => (FLY ? FLY.st.ms / 1000 : 0),
   changed() {
     this._dead = new Set([...this.out].flatMap(id => this.does(id)));
+    this.cuts = Object.keys(this.CUTS).filter(k => this.CUTS[k].some(g => g.every(id => this.out.has(id))));
+    if (FLY) FLY.st.cut = this.cuts;
     // (hours are flown before there is a panel: js/save.js)
     if (!ready) return;
     PANEL.BREAKERS.place();
@@ -182,25 +245,61 @@ const CB = {
       if (this.tripped) this.say(`${this.tripped.replace('|', ': ')} BREAKER TRIPPED`);
     } else if (this.tripped && this.reset([this.tripped])) this.say(`${this.tripped.split('|')[1]} BREAKER BACK IN`);
   },
+  /* The crew looks for what is out (the user, 2026-12-24: the more there are, the sooner, or one could pull them all). One alone is found
+     after `FIND` s; n of them n² times as fast, so many a second at most. What the flight stands still for is found after `STUCK` s */
+  FIND: 480,
+  STUCK: 90,
+  FAST: 5,
+  look: 0,
+  last: 0,
+  busy: false, // so many that they are not told one by one
+  search(dt) {
+    const s = FLY.st.stuck,
+      back = ids => {
+        for (const id of ids) if (this.reset([id]) && !this.busy) this.say(`${id.split('|')[1]} BREAKER BACK IN`);
+      };
+    if (s && s.t > this.STUCK) back([...this.out].filter(id => this.feels(id).some(k => k === s.k || k === s.k + s.i)));
+    // (one that tripped by itself has its own time: `hear`)
+    const mine = [...this.out].filter(id => id !== this.tripped),
+      n = mine.length;
+    if (n > 2 && !this.busy) {
+      this.busy = true;
+      this.say(`${n} BREAKERS OUT, PUTTING THEM IN`);
+    }
+    this.look += dt * Math.min(this.FAST, (n * n) / this.FIND);
+    for (; this.look >= 1 && mine.length; this.look--) back(mine.splice(Math.floor(Math.random() * mine.length), 1));
+    if (this.busy && !mine.length) {
+      this.busy = false;
+      this.say('BREAKERS ALL IN');
+    }
+  },
   flew: false,
   asked: 0,
   /* each frame: what the crew does about it */
   tick(S) {
     if (S.ra > 0) this.flew = true;
-    if (!this.out.size) return;
+    const t = this.clock(),
+      dt = clamp(t - this.last, 0, 10);
+    this.last = t;
+    if (!this.out.size) {
+      this.look = 0;
+      this.busy = false;
+      return;
+    }
     // (without a terminal or its keys nobody could put anything back: the crew does)
     for (const id of this.out)
-      if (/^(cdu|keys)$/.test(this.does(id)[0]) && Math.abs(T - (this.since[id] ?? -99)) > 60 && this.reset([id]))
+      if (/^(cdu|keys)$/.test(this.does(id)[0]) && Math.abs(t - (this.since[id] ?? -99)) > 60 && this.reset([id]))
         this.say(`${id.split('|')[1]} BREAKER BACK IN`);
+    this.search(dt);
     if (this.flew && S.phase === 'PARK') {
       this.flew = false;
       if (this.reset()) this.say('BREAKERS CHECKED, ALL IN');
     }
     // a flight that is not seen on the radar is asked about
-    if (this.dead('xpdr') && S.ra > 3000 && !this.dead('vhf') && T - this.asked > 400) {
+    if (this.dead('xpdr') && S.ra > 3000 && !this.dead('vhf') && Math.abs(t - this.asked) > 400) {
       const id = 'RADIO|XPDR 1';
-      if (Math.abs(T - (this.since[id] ?? T)) > 40) {
-        this.asked = T;
+      if (Math.abs(t - (this.since[id] ?? t)) > 40) {
+        this.asked = t;
         ATIS.remark(FLY.st.ms, 'TRANSPONDER NOT RECEIVED, CHECK', 'CHECKING TRANSPONDER');
       }
     }
@@ -280,6 +379,8 @@ const CB = {
     down('air', 'ias');
     down('air', 'mach');
     down('vs', 'vs');
+    // (ice in the tube: it measures no speed)
+    if ('pitot' in this.ease && S.ice) V.ias = lerp(V.ias, S.ias * 0.42, e('pitot'));
     still('alt', 'alt');
     down('ra', 'ra', 9000);
     down('turn', 'turn');

@@ -38,6 +38,8 @@ aeroplane — are not chosen):
     terminal's page CB (SETUP, 4th leaf) for screens on which those beside the panel are not seen.
 15. **Checklists** — done (accepted 2026-12-24): `js/checks.js`: gone through by the crew before start, take-off and landing, on the terminal's
     page CHECK.
+16. **Breakers the flight feels** — done (accepted 2026-12-24): no start without them on the ground, a spare way for everything in the air; the crew
+    finds them, the sooner the more are out; MASTER WARNING and MASTER CAUTION.
 
 ## Layout (the sketch the user approved)
 Autopilot strip on top · left: speed, attitude, altitude over turn, compass, vertical speed · right: the map · below:
@@ -45,7 +47,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → breakers → checks → desk → pages → save → transfer → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → breakers → alarm → checks → desk → pages → save → transfer → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -82,6 +84,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/transfer.js` | `CARRY`: the book and the flight as a code (`FLIGHT1-…`): copied on SETUP, put in by the drawer or the property `savecode` (loaded once) |
 | `js/sound.js` | `SOUND`: what is heard in the cockpit, in a browser only: `follow` (what goes on), `watch` (what happens), `key` / `knob` / `radio` … called from js/main.js |
 | `js/breakers.js` | `CB`: `press(id)` / `push(id)` ('SYSTEM\|NAME'), `dead(k)`, `apply(S)`: the state as a panel without that current shows it; `trip`, `tick` (the crew puts back) |
+| `js/alarm.js` | `ALARM`: `is(S)` what is wrong now, `step`, `press`; the lamps FUEL PRESS, CABIN ALT, PITOT HEAT, ENG START |
 | `js/checks.js` | `CHECKS` (pure): `LISTS`, `create(over)` → `step(dt, x)`, `hand(list, i, x)`: what happened; `CHECK`: the crew opens the page over the log and closes it |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
@@ -90,7 +93,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=53`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=56`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -189,10 +192,15 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The voices of the controllers: recorded pieces are being tried on the user's other PC (branch `atc-voice`); the callsign is said by three letters and
   three figures, any word is possible there.
 
-## The breakers (stage 14)
-- Names, amperes, systems: `PANEL.BREAKERS.SYSTEMS`; what one does: `CB.DOES` (45 of 171), in words `CB.WORDS`. **The flight is never touched**, only what is shown,
-  heard and said (tested: the same flight with all of them out). A new effect: a key in DOES and WORDS and `CB.dead(key)` where it shows.
-- Not kept over a reload: all are in again. Nothing can lock one out: terminal and keyboard are put back by the crew after a minute, all of them on the stand after a flight.
+## The breakers (stages 14, 16)
+- Names, amperes, systems: `PANEL.BREAKERS.SYSTEMS`. Two kinds of effect: `CB.DOES` is only shown, heard and said (`CB.dead(key)` where it shows, words in `WORDS`; tested:
+  the same flight without them); `CB.CUTS` is felt by the flight: `FLY.st.cut` → `cut(key)` in js/flight.js (words in `FELT`). A key is cut when all of one of its groups are out.
+- **As on a real one, and it always lands** (tests/cuts.spec.js; 107 random flights with random cuts all did): on the ground no starter, spark, fuel or flaps → it waits (`stuck`);
+  in the air the engines run on; flaps by the spare drive to 15, wheels by their weight, a longer roll-out (`soft`), no cabin air → 10 000 ft or as low as the ground lets it,
+  no tank pumps → 24 000 ft (`lid`: with too little fuel for that to an airport nearer by, and up again when all is well).
+- The crew puts them back (`CB.search`): one alone after 8 min, n of them n² times as fast (the user: or one could pull them all); what the flight stands still for after 90 s.
+- Not kept over a reload: all are in again. Terminal and keyboard are put back after a minute, all of them on the stand after a flight.
+- js/alarm.js `ALARM`: what is new lights MASTER WARNING or CAUTION till it is pressed, or `HOLD` s.
 
 ## The checklists (stage 15)
 - Three lists of five (a leaf of the terminal), one thing every `PACE` s. **Every answer is read off the panel** (`x()`), so what a hand has set wrong or a pulled

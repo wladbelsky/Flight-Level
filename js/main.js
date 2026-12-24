@@ -409,6 +409,10 @@ const HAND = {
   },
   press(id) {
     if (id.startsWith('cb:')) return CB.push(id.slice(3));
+    if (id === 'mwarn' || id === 'mcaut') {
+      SOUND.key();
+      return ALARM.press(id);
+    }
     // (the gear lever sounds as it moves: js/sound.js)
     if (id !== 'gear') SOUND.key();
     DESK.press(id);
@@ -716,6 +720,7 @@ function follow(dt) {
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 || amiss('HYD') ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   CB.lamps(S);
+  ALARM.step(S, dt);
   CHECK.step(dt);
   // (a page of numbers is written anew every second or two; what is typed at once)
   const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);

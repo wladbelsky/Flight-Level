@@ -26,6 +26,9 @@ const SAVE = {
     if (!k || k.v !== 1 || !k.st || !NAV.find(k.st.at) || !Number.isFinite(k.st.lat) || !Number.isFinite(k.st.fuel))
       return null;
     try {
+      // (all the breakers are in again: js/breakers.js)
+      k.st.cut = [];
+      k.st.stuck = null;
       const f = FLIGHT.create({ st: k.st, ground: CHART.smooth }),
         a = ATC.create({ st: k.atc, call: CFG.call });
       // (one step shows whether it can fly on)
@@ -48,6 +51,7 @@ const SAVE = {
       const dt = Math.min(2, t);
       FLY.step(dt);
       LOG.take();
+      CB.tick(FLY.S);
     }
     // the clock is the PC's again, whatever was not flown
     FLY.st.ms = Math.max(FLY.st.ms, Date.now());

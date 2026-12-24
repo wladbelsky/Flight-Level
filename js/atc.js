@@ -275,6 +275,7 @@ const ATC = (() => {
           name = city(b) === city(was) ? b.icao : city(b);
         if (e.why === 'CLOSED')
           put(e.ms, 'atc', `${call}, ${city(was)} IS CLOSED, DISABLED AIRCRAFT ON THE RUNWAY, SAY INTENTIONS`);
+        if (e.why === 'CABIN' || e.why === 'PUMPS') put(e.ms, 'crew', 'SO LOW THE FUEL WILL NOT DO');
         if (e.why === 'ILL') put(e.ms, 'crew', 'PASSENGER ILL, A DOCTOR IS NEEDED');
         talk(
           e.ms,
@@ -434,9 +435,43 @@ const ATC = (() => {
           6
         );
       },
+      STUCK: e =>
+        put(
+          e.ms,
+          'crew',
+          {
+            start: 'ENGINE # DOES NOT TURN, STARTER DEAD',
+            ign: 'ENGINE # TURNS BUT DOES NOT LIGHT',
+            fuel: 'ENGINE # DOES NOT START, NO FUEL PRESSURE',
+            spar: 'ENGINE # DOES NOT START, FUEL VALVE SHUT',
+            flap: 'FLAPS DO NOT MOVE, WAITING HERE',
+            gear: 'GEAR DOES NOT COME UP',
+          }[e.why].replace('#', e.i + 1)
+        ),
+      LID(e) {
+        const to = height(e.ft),
+          what = e.why === 'CABIN' ? 'CABIN ALTITUDE, MASKS ON' : 'FUEL PRESSURE LOW';
+        put(e.ms, 'crew', e.down ? `${what}, DOWN TO ${to}` : `${what}, NO HIGHER THAN ${to}`);
+        put(
+          e.ms,
+          'us',
+          `${call}, ${e.down ? (e.why === 'CABIN' ? 'EMERGENCY DESCENT' : 'REQUEST DESCENT') : 'STOPPING CLIMB'} ${to}`,
+          2
+        );
+        put(e.ms, 'atc', `${call}, ROGER, ${to} APPROVED`, 2);
+      },
+      LIDOFF: e =>
+        talk(
+          e.ms,
+          '',
+          '',
+          `CLIMB ${height(e.ft)}`,
+          `${e.why === 'CABIN' ? 'CABIN' : 'FUEL'} PRESSURE NORMAL, CLIMB ${height(e.ft)}`,
+          1
+        ),
       DOWN(e) {
         put(e.ms, 'crew', `TOUCHDOWN ${e.fpm} FPM`);
-        put(e.ms, 'crew', 'REVERSERS, SPOILERS', 1);
+        put(e.ms, 'crew', e.soft < 1.6 ? 'BRAKING POOR, A LONG ROLL-OUT' : 'REVERSERS, SPOILERS', 1);
       },
       CLEAR(e, f) {
         const b = NAV.find(f.st.to);

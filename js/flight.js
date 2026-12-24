@@ -112,6 +112,7 @@ const FLIGHT = (() => {
     const phase = p => {
       st.phase = p;
       st.t = 0;
+      st.stuck = null;
       if (p === 'APPROACH') st.min = false;
       say(p);
     };
@@ -131,6 +132,17 @@ const FLIGHT = (() => {
       return R;
     };
     const mass = () => st.kg + st.fuel;
+    /* what has no current: the page says it (js/breakers.js `CUTS`) */
+    const cut = k => !!st.cut && st.cut.includes(k);
+    /* The flight waits for something that has none: it is said after a while, and how long it has been so is told (the crew looks for the
+       breaker: js/breakers.js) */
+    function stuck(dt, k, i = 0) {
+      if (!k) return void (st.stuck = null);
+      if (!st.stuck || st.stuck.k !== k || st.stuck.i !== i) st.stuck = { k, i, t: 0 };
+      const was = st.stuck.t;
+      st.stuck.t += dt;
+      if (was < 20 && st.stuck.t >= 20) say('STUCK', { why: k, i });
+    }
     /* ---------- the way made shorter ---------- */
     /* `st.pack`: at cruise a mile counts for so many (js/core.js: CFG.pack). Time stays what it is, and so does all one sees of the
        flying; only the ground goes by faster, `st.k` times just now: it swells after the climb and is 1 again where the descent
@@ -496,7 +508,7 @@ const FLIGHT = (() => {
     const way = () => {
       if (W) return W;
       if (st.phase === 'ROLLOUT' || st.phase === 'TAXIIN')
-        W = TAXI.arrival(ends().b, ends().arr, st.down[0], st.down[1], st.stand);
+        W = TAXI.arrival(ends().b, ends().arr, st.down[0], st.down[1], st.stand, st.down[2]);
       else W = TAXI.departure(ends().a, ends().dep, st.stand);
       return W;
     };
@@ -532,6 +544,8 @@ const FLIGHT = (() => {
       // (too hot: it is not asked for so much)
       const hot = amiss('HOT');
       if (hot && hot.i === i) want = Math.min(want, 78);
+      // (so high up an engine cannot draw its fuel without the pumps in the tank)
+      if (cut('fuel' + i) && st.alt > 25000) want = Math.min(want, 62);
       const slow = st.n1[i] < 45 ? 2.6 : 1.1;
       st.n1[i] += hold((want - st.n1[i]) * (1 - Math.exp(-dt / slow)), -14 * dt, 11 * dt);
     }
@@ -1183,10 +1197,18 @@ const FLIGHT = (() => {
           [st.lat, st.lon] = w.g.F.from(b.x, b.y);
         }
         // the engines are started one after the other, the right one first
-        if (st.t > 14) st.run[1] = Math.min(1, st.run[1] + dt / 38);
-        if (st.t > 62) st.run[0] = Math.min(1, st.run[0] + dt / 38);
+        // (the starter turns it, then the fuel is lit; once it burns it needs neither)
+        const lacks = i => (st.run[i] >= 0.35 ? '' : ['start', 'spar', 'fuel', 'ign'].find(k => cut(k + i)) || '');
+        for (const i of [1, 0]) {
+          if (st.t <= (i ? 14 : 62)) continue;
+          const k = lacks(i);
+          if (!k) st.run[i] = Math.min(1, st.run[i] + dt / 38);
+          else st.run[i] = near(st.run[i], k === 'start' ? 0 : 0.3, dt / 30);
+        }
+        const dead = st.t > 14 && lacks(1) ? 1 : st.t > 62 && lacks(0) ? 0 : -1;
+        stuck(dt, dead < 0 ? '' : lacks(dead), dead);
         for (const i of [0, 1]) spool(i, PLANE.IDLE.ground, dt);
-        if (st.s >= P[P.length - 1].s - 0.05 && st.run[0] >= 1 && st.t > 118) {
+        if (st.s >= P[P.length - 1].s - 0.05 && st.run[0] >= 1 && st.run[1] >= 1 && st.t > 118) {
           st.s = 0;
           st.stop = 0;
           st.tas = 0;
@@ -1224,7 +1246,10 @@ const FLIGHT = (() => {
         turnRate = 0;
         taxiPower(dt, 0);
         st.pause -= dt;
-        if (st.pause <= 0) {
+        // (never without the flaps)
+        const low = st.flap < 14.5;
+        stuck(dt, low && cut('flap') ? 'flap' : '');
+        if (st.pause <= 0 && !low) {
           st.pause = 0;
           phase('LINEUP');
         }
@@ -1303,6 +1328,9 @@ const FLIGHT = (() => {
         if (st.vs > 400 && up > 120 && up < 1500) st.gearSet = 0;
         let vt = up < 1500 ? sp.v2 + 14 : schedule(st.alt);
         if (up > 1200) cleanUp(sp);
+        const legs = cut('gear') && !st.gearSet && st.gear > 0.02;
+        stuck(dt, legs ? 'gear' : '');
+        if (legs) vt = Math.min(vt, 240);
         // (no faster than the flaps bear)
         vt = Math.min(vt, st.flap > 12 ? 200 : st.flap > 3 ? 220 : 400);
         vt = chosen(vt, sp);
@@ -1326,7 +1354,8 @@ const FLIGHT = (() => {
         if (st.miss && st.togo < 48) vt = Math.max(220, sp.least[0]);
         vt = chosen(vt, sp);
         if (byHand(dt, vt)) return;
-        fly(dt, { vt, vs: hold((top - st.alt) * 5, -600, 600) });
+        // (in a hurry if it cannot stay so high: `lid`)
+        fly(dt, { vt, vs: hold((top - st.alt) * 5, st.lid ? -4200 : -600, 600) });
         if (st.miss && st.togo < 24) {
           st.ap = null;
           phase('APPROACH');
@@ -1355,6 +1384,8 @@ const FLIGHT = (() => {
           if (jam) strike(jam);
           if (amiss('FLAPS')) f = 20;
         }
+        // (by the spare drive, slowly, and no farther)
+        if (cut('flap')) f = Math.min(f, 15);
         if (f > st.flapSet && S.ias < { 1: 250, 5: 230, 15: 212, 20: 205, 30: 185 }[f]) st.flapSet = f;
         if (d < 8 && st.flap > 10) st.gearSet = 1;
         const vt = Math.max(sp.vref + 5, Math.min(d > 20 ? 230 : 210, sp.least[st.flapSet] ?? 200));
@@ -1380,7 +1411,14 @@ const FLIGHT = (() => {
         st.ground = g;
         if (st.alt <= g) {
           st.alt = g;
-          st.down = [Math.max(60, at), st.gs];
+          // (and how well it will brake: m/s² without haste)
+          const soft =
+            1.7 -
+            0.15 * (cut('rev0') + cut('rev1')) -
+            0.2 * (cut('skid0') + cut('skid1')) -
+            0.25 * cut('autobrake') -
+            0.3 * cut('spoiler');
+          st.down = [Math.max(60, at), st.gs, soft];
           // (against the runway, which may rise or fall)
           st.land = {
             fpm: Math.round(Math.min(-10, st.vs - fall)),
@@ -1394,7 +1432,7 @@ const FLIGHT = (() => {
             st.flown = { t0: off - 9 * 60e3, off, fuel: st.fuel + PLANE.fuelFor(st.route.nm) * 0.8, nm: st.route.nm };
           }
           st.flown.on = st.ms;
-          say('DOWN', { ...st.land });
+          say('DOWN', { ...st.land, soft });
           if (st.due) say('TIMEUP', { min: st.mins, late: Math.round((st.ms - st.due) / 1000) });
           st.rang = st.due ? st.ms : 0;
           st.due = null;
@@ -1414,7 +1452,7 @@ const FLIGHT = (() => {
         st.brake = near(st.brake, 1, dt);
         const b = roll(w.way, dt, { down: Math.min(3.8, w.brake * 1.25) });
         // the engines backwards while it is fast
-        for (const i of [0, 1]) spool(i, st.tas > 70 && st.t > 1.5 ? 68 : PLANE.IDLE.ground, dt);
+        for (const i of [0, 1]) spool(i, st.tas > 70 && st.t > 1.5 && !cut('rev' + i) ? 68 : PLANE.IDLE.ground, dt);
         if (b.s >= w.clear) {
           st.flapSet = 0;
           say('CLEAR', { exit: w.exit.name, via: w.via, stand: w.stand.name });
@@ -1462,6 +1500,7 @@ const FLIGHT = (() => {
           st.goal = null;
           st.fate = [];
           st.bad = [];
+          st.lid = null;
           st.miss = 0;
           st.at = st.to;
           st.to = null;
@@ -1570,6 +1609,9 @@ const FLIGHT = (() => {
       S.gear = [0, 1, 2].map(i => (st.gear >= 1 ? 1 : hold(st.gear * 1.08 - i * 0.04, 0, 0.99)));
       if (amiss('GEAR')) S.gear[0] = Math.min(S.gear[0], 0.9);
       S.bad = st.bad.map(b => b.k);
+      S.cut = st.cut || [];
+      S.stuck = st.stuck;
+      S.cabin = st.cabin;
       S.brake = st.brake;
       // (high up everybody flies by the standard pressure)
       S.qnh = st.alt > 10000 && !ground ? 1013.25 : st.qnh;
@@ -1632,6 +1674,56 @@ const FLIGHT = (() => {
       return S;
     }
 
+    /* ---------- too high for what still works ---------- */
+    /* the height the air in the cabin is as thin as at */
+    function breathe(dt) {
+      const leaks = cut('press'),
+        want = leaks ? st.alt : Math.min(st.alt, 800 + st.alt * 0.17);
+      st.cabin = st.cabin === undefined ? want : near(st.cabin, want, ((leaks ? 2500 : 1500) / 60) * dt);
+    }
+    /* Without air in the cabin it goes down to 10 000 feet, without the pumps in the tanks to 24 000, or as low as the ground lets it; with
+       too little fuel for that, to an airport nearer by. When all is well again it climbs back. st.lid: { k: 'CABIN' | 'PUMPS', was } */
+    function lid() {
+      const L = st.lid,
+        level = st.route.level,
+        hands = st.ap && st.ap.vert;
+      let k = '';
+      if (cut('press') && (st.cabin > 9500 || (L && L.k === 'CABIN'))) k = 'CABIN';
+      else if ((cut('fuel0') || cut('fuel1')) && (st.alt > 23000 || L)) k = 'PUMPS';
+      const free = ['CLIMB', 'CRUISE'].includes(st.phase) && !st.miss;
+      if (!k) {
+        if (!L) return;
+        st.lid = null;
+        if (!free || high() < 90 || level >= L.was) return;
+        st.route.level = L.was;
+        say('LIDOFF', { why: L.k, ft: L.was * 100 });
+        if (!hands) st.phase = 'CLIMB';
+        return;
+      }
+      if (!free) return;
+      let top = k === 'CABIN' ? 100 : 240;
+      if (o.ground)
+        for (const d of [0, 8, 16, 26, 38, 50])
+          top = Math.max(
+            top,
+            Math.ceil((o.ground(...NAV.onward(st.lat, st.lon, st.track ?? st.hdg, d)) + 2000) / 1000) * 10
+          );
+      const fresh = !L || L.k !== k;
+      if (fresh) {
+        st.lid = { k, was: L ? L.was : level };
+        if (hands) give('vert');
+      } else if (hands) return;
+      top = Math.min(top, st.lid.was);
+      st.route.level = top;
+      // (not announced as a climb's or a cruise's beginning)
+      if (st.alt > top * 100 - 60) st.phase = 'CRUISE';
+      else if (st.alt < top * 100 - 700) st.phase = 'CLIMB';
+      if (!fresh) return;
+      say('LID', { why: k, ft: top * 100, down: st.alt > top * 100 + 500 });
+      const far = PLANE.fuelFor(st.togo) * (k === 'CABIN' ? 1.75 : 1.15) - 2500 > st.fuel;
+      if (!far || !divert(k)) st.had.push(k);
+    }
+
     /* one step, no longer than half a second */
     function tick(dt) {
       st.t += dt;
@@ -1655,6 +1747,7 @@ const FLIGHT = (() => {
             runway();
           }
           luck();
+          lid();
         }
       }
       if (st.ap) guard(dt);
@@ -1662,9 +1755,16 @@ const FLIGHT = (() => {
       if (st.due && (S.ra > 0 || st.phase === 'CLIMB')) aim();
       st.k = packed(dt);
       DO[st.phase](dt);
-      const weak = amiss('HYD') ? 0.45 : 1;
-      st.flap = near(st.flap, st.flapSet, (st.flap < 5 ? 0.55 : 1.0) * weak * dt);
-      st.gear = near(st.gear, st.gearSet, (weak * dt) / 11);
+      const pumps = +cut('hydA') + +cut('hydB'),
+        weak = amiss('HYD') || pumps > 1 ? 0.45 : pumps ? 0.7 : 1;
+      // (without its current the lever moves nothing: in the air the spare drive does, on the ground they wait)
+      if (!cut('flap')) st.flap = near(st.flap, st.flapSet, (st.flap < 5 ? 0.55 : 1.0) * weak * dt);
+      else if (AIRBORNE.includes(st.phase) || ['APPROACH', 'FLARE'].includes(st.phase))
+        st.flap = near(st.flap, st.flapSet, 0.45 * dt);
+      // (the wheels fall down by their weight, but do not come up)
+      if (!cut('gear')) st.gear = near(st.gear, st.gearSet, (weak * dt) / 11);
+      else if (st.gearSet) st.gear = near(st.gear, 1, dt / 26);
+      breathe(dt);
       show();
       st.fuel = Math.max(0, st.fuel - ((S.ff[0] + S.ff[1]) / 3600) * dt * Math.max(1, st.k || 1));
     }

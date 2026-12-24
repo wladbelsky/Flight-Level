@@ -384,7 +384,7 @@ const PAGES = (() => {
             {
               label: 'THINGS HAPPEN',
               m: 'NEXT FLIGHT ON',
-              l: '<' + { never: 'NEVER', rare: 'SELDOM', usual: 'NOW AND THEN', often: 'OFTEN' }[CFG.often],
+              l: '<' + { never: 'NEVER', rare: 'RARELY', usual: 'NOW AND THEN', often: 'OFTEN' }[CFG.often],
             },
             { label: 'BOOK AND FLIGHT', m: 'FOR ANOTHER SCREEN', l: '<COPY SAVE CODE' },
           ],

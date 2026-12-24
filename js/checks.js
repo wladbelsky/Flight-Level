@@ -110,9 +110,11 @@ const CHECKS = (() => {
           x =>
             x.S.flap > 29.5
               ? { say: '30' }
-              : x.S.bad.includes('FLAPS') && x.S.flap > 19.5
-                ? { say: '20', bad: 'LANDING WITH FLAPS 20' }
-                : null,
+              : x.S.flap > 14.5 && (x.S.cut || []).includes('flap')
+                ? { say: '15', bad: 'LANDING WITH FLAPS 15' }
+                : x.S.bad.includes('FLAPS') && x.S.flap > 19.5
+                  ? { say: '20', bad: 'LANDING WITH FLAPS 20' }
+                  : null,
         ],
       ],
     },

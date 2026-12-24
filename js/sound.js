@@ -750,6 +750,12 @@ const SOUND = {
     if (this.ctx && this.V.hiss) this.V.hiss.g.setTargetAtTime(g, this.ctx.currentTime, 0.02);
   },
   round: 0,
+  /* something is wrong that the flight has no sound of its own for (js/alarm.js) */
+  alarm(k) {
+    if (!this.live) return;
+    if (k === 'warn') this.horn();
+    else this.beeps();
+  },
   /* a circuit breaker springs out, or is pushed in */
   breaker(out) {
     if (!this.live) return;

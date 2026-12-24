@@ -68,6 +68,27 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* what the flight feels of the breakers: no start on the stand, no air in the cabin, the lamps on a narrow screen */
+  {
+    name: 'cut-start',
+    query: 'from=UAAA&to=UACC&seed=3&hour=15.6&rel=112',
+    set: "CB.FIND = 1e9; for (let i = 0; i < 2000 && FLY.st.phase !== 'PUSH'; i++) step(0.1); for (const b of CB.all) if (b.sys === 'ENGINES') CB.push(b.id); for (let i = 0; i < 1100; i++) step(0.05); Object.assign(DESK, { page: 'LOG', leaf: 0 })",
+    sim: 0.2,
+  },
+  {
+    name: 'cut-cabin',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=1&ahead=2600',
+    set: "CB.FIND = 1e9; for (const id of ['AIR SYSTEMS|PACK L', 'AIR SYSTEMS|PACK R']) CB.push(id); for (let i = 0; i < 1900; i++) step(0.1)",
+    sim: 0.2,
+  },
+  {
+    name: 'cut-tall',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&ahead=2600',
+    w: 1600,
+    h: 1200,
+    set: "for (const id of ['HYDRAULICS|PUMP A', 'ICE & RAIN|PITOT L', 'FUEL|PUMP L FWD', 'FUEL|PUMP L AFT']) CB.push(id); Object.assign(DESK, { page: 'CB', view: 'FUEL', leaf: 0 })",
+    sim: 3,
+  },
   /* the checklists: before take-off with the altimeter set wrong and a breaker out, before landing while the flaps run */
   {
     name: 'check-takeoff',

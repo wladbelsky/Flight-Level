@@ -35,8 +35,9 @@ or take the autopilot's knobs in your own hands.
   made up.
 - **Checklists** before the start, take-off and landing: the crew goes through them on the terminal, or you tick them first; they notice what
   you have set wrong.
-- **171 circuit breakers**, some of which matter: pull one and its instrument dies. Beside the panel on a wide screen, on the terminal
-  (`SETUP`, fourth leaf) on any.
+- **171 circuit breakers**: pull one and its instrument dies, or the engine does not start, or the cabin loses its air and down you go. As on a
+  real aeroplane there is a spare way for everything, so every flight still lands; the crew puts back what you pull, the sooner the more it is.
+  Beside the panel on a wide screen, on the terminal (`SETUP`, fourth leaf) on any.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
 
 ## Install
@@ -64,7 +65,7 @@ Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a brow
 | Flies while closed, up to | how much of the time the wallpaper was off is flown when it comes back |
 | Callsign | what the controllers call you |
 | Weather · Light | by the climate, calm or stormy · by the real sun, or always day, evening, night |
-| Rare events on a flight | never, seldom, now and then, often |
+| Rare events on a flight | never, rarely, now and then, often |
 | Other aircraft | none, on the map, or on the radio as well |
 | Checklists | on the screen, in the log only, or none |
 | My autopilot numbers steer for | how long your own numbers are flown untouched |

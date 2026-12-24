@@ -19,7 +19,9 @@ test('a click on one beside the panel pulls it, another puts it in; its collar s
   expect(await state()).toEqual([[], 0, 'VHF 1 BREAKER IN AGAIN']);
 });
 
-test('every name in the lists is one there is; the flight is the same with all of them out', async ({ wp }) => {
+test('every name in the lists is one there is; the flight is the same without those it does not feel', async ({
+  wp,
+}) => {
   await wp.boot({ query: FLY_ON });
   const r = await wp.eval(() => {
     const all = CB.all,
@@ -28,19 +30,30 @@ test('every name in the lists is one there is; the flight is the same with all o
           .flatMap(d => d.split(' '))
           .filter(k => !CB.WORDS[k]),
         ghosts: Object.keys(CB.DOES).filter(k => !all.some(b => b.name === k || b.sys + ' ' + b.name === k)),
-        trips: CB.TRIPS.filter(id => !all.some(b => b.id === id) || !CB.does(id).length),
+        trips: CB.TRIPS.filter(id => !all.some(b => b.id === id) || !(CB.does(id).length || CB.feels(id).length)),
         twice: all.length - new Set(all.map(b => b.id)).size,
         most: Math.max(...Object.values(PANEL.BREAKERS.SYSTEMS).map(s => s.split('|').length)),
       },
       twin = FLIGHT.create({ st: JSON.parse(JSON.stringify(FLY.st)), ground: CHART.smooth });
-    for (const b of all) CB.press(b.id);
+    for (const b of all) if (!CB.feels(b.id).length) CB.press(b.id);
+    out.strangers = Object.values(CB.CUTS)
+      .flat(2)
+      .filter(id => !all.some(b => b.id === id));
     __t.sim(60);
     for (let i = 0; i < 1200; i++) twin.step(0.05);
     out.same = ['lat', 'lon', 'alt', 'tas', 'fuel'].map(k => Math.abs(FLY.st[k] - twin.st[k]) < 1e-6);
     __t.render();
     return out;
   });
-  expect(r).toEqual({ mute: [], ghosts: [], trips: [], twice: 0, most: 18, same: [true, true, true, true, true] });
+  expect(r).toEqual({
+    strangers: [],
+    mute: [],
+    ghosts: [],
+    trips: [],
+    twice: 0,
+    most: 18,
+    same: [true, true, true, true, true],
+  });
 });
 
 test('what loses its current runs down, and comes back', async ({ wp }) => {

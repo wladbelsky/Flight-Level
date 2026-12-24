@@ -160,7 +160,7 @@ const WE_PROPERTIES = {
     "value": "never"
    },
    {
-    "label": "Seldom",
+    "label": "Rarely",
     "value": "rare"
    },
    {

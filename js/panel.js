@@ -246,32 +246,60 @@ const PANEL = (() => {
     ND.build(...L.map);
     CDU.screen(...L.screen);
     CDU.keys(...L.keys);
-    WINDOW.captions(
-      ...L.warn,
-      [
+    {
+      // the captions, and beside them the two large lamps one presses (js/alarm.js)
+      const [x, y] = L.warn,
+        red = '#ff3b22',
+        amber = '#ffae2b',
+        white = '#e9e4d6',
+        cap = (id, t, c) => [id, t, c];
+      WINDOW.captions(
+        x + 1.7,
+        y,
         [
-          ['ap', 'AUTOPILOT', '#ff3b22'],
-          ['config', 'CONFIG', '#ff3b22'],
-          ['engfail', 'ENG FAIL', '#ff3b22'],
-          ['altalert', 'ALT ALERT', '#ffae2b'],
+          [
+            cap('ap', 'AUTOPILOT', red),
+            cap('config', 'CONFIG', red),
+            cap('engfail', 'ENG FAIL', red),
+            cap('cabinalt', 'CABIN ALT', red),
+          ],
+          [
+            cap('ice', 'ICE DET', amber),
+            cap('fuellow', 'FUEL LOW', amber),
+            cap('fuelpress', 'FUEL PRESS', amber),
+            cap('hyd', 'HYD PRESS', amber),
+          ],
+          [
+            cap('start', 'ENG START', amber),
+            cap('pitot', 'PITOT HEAT', amber),
+            cap('altalert', 'ALT ALERT', amber),
+            cap('doors', 'DOORS', amber),
+          ],
+          [
+            cap('turb', 'TURB', amber),
+            cap('brakes', 'AUTO BRK', amber),
+            cap('seatbelt', 'SEAT BELTS', white),
+            cap('landlt', 'LDG LIGHTS', white),
+          ],
         ],
-        [
-          ['ice', 'ICE DET', '#ffae2b'],
-          ['fuellow', 'FUEL LOW', '#ffae2b'],
-          ['hyd', 'HYD PRESS', '#ffae2b'],
-          ['doors', 'DOORS', '#ffae2b'],
-        ],
-        [
-          ['turb', 'TURB', '#ffae2b'],
-          ['brakes', 'AUTO BRK', '#ffae2b'],
-          ['seatbelt', 'SEAT BELTS', '#e9e4d6'],
-          ['landlt', 'LDG LIGHTS', '#e9e4d6'],
-        ],
-      ],
-      3.7,
-      1.2,
-      0.29
-    );
+        2.85,
+        0.9,
+        0.26
+      );
+      WINDOW.captions(
+        x - 6.05,
+        y,
+        [[cap('mwarn', 'MASTER\nWARNING', red)], [cap('mcaut', 'MASTER\nCAUTION', amber)]],
+        2.7,
+        1.8,
+        0.33
+      );
+      for (const [id, e] of [
+        ['mwarn', 1],
+        ['mcaut', -1],
+      ])
+        DECK.hits.push({ id, kind: 'lamp', x: x - 6.05, y: y + e * 0.9, z: 0.23, w: 2.6, h: 1.7, it: null });
+    }
     if (L.nav) {
       // the VOR receiver
       const [x, y] = L.nav;

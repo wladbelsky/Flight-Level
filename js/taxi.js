@@ -299,14 +299,15 @@ const TAXI = (() => {
     return { g, r, stand: st, push, out, stops, hold: holdAt.s, via: [...w.via, e.name], u0: flip ? r.L - e.u : e.u };
   }
   /* From where it touched down (`u` metres from the threshold, `kt` fast) to a stand */
-  function arrival(apt, end, u, kt, stand = 4) {
+  /* `soft`: how hard it brakes without haste, m/s² */
+  function arrival(apt, end, u, kt, stand = 4, soft = 1.7) {
     const g = field(apt),
       { r, flip } = runOf(g, end),
       m = g.main,
       st = g.stands[stand],
       U = x => (flip ? r.L - x : x),
       // how far it takes to be slow enough for a turn
-      need = u + 90 + ((kt * KT) ** 2 - (14 * KT) ** 2) / 2 / 1.7,
+      need = u + 90 + ((kt * KT) ** 2 - (14 * KT) ** 2) / 2 / soft,
       list = r.exits.map(e => ({ ...e, d: U(e.u) })).sort((a, b) => a.d - b.d),
       e = list.find(x => x.d >= need) || list[list.length - 1],
       w = between(g, r, e.u, st.u),
@@ -321,7 +322,7 @@ const TAXI = (() => {
       clear = P.find(q => q.s > e.d - u - 60 && Math.abs(r.uv(q.x, q.y)[1]) > HOLD) || P[P.length - 1],
       off = P.find(q => q.s > e.d - u - 60 && Math.abs(r.uv(q.x, q.y)[1]) > 12) || clear,
       cross = crossings(g, P, clear.s),
-      brake = Math.max(1.7, ((kt * KT) ** 2 - (14 * KT) ** 2) / 2 / Math.max(120, e.d - u - 90));
+      brake = Math.max(soft, ((kt * KT) ** 2 - (14 * KT) ** 2) / 2 / Math.max(120, e.d - u - 90));
     pace(
       P,
       cross.map(c => c.s),
