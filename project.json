@@ -1,6 +1,6 @@
 {
  "title": "Flight Level",
- "description": "The instrument panel of an airliner of the eighties, flying real routes between real airports while you work.\n\nType an airport's ICAO code on the cockpit's keys, press EXEC, and the aeroplane goes there by itself, in real time: push-back, engine start, taxi, take-off, real airways from beacon to beacon, the approach, the landing, the stand. Then it chooses the next airport, or waits for yours.\n\n• 3580 airports with their real runways and frequencies, 7345 airways.\n• Dials with needles and drums, a map with terrain and weather radar, a terminal with its keyboard.\n• Controllers who talk to you, on the airports' own frequencies.\n• An autopilot that listens: set a heading, a height or a speed, and hand it back.\n• The sun where it really is, coming in by the side windows; the panel lit from behind by night.\n• Weather by the climate and the season, storms that are flown round, rough air.\n• Now and then a hold, a go-around, another airport, a small fault; a logbook with a mark for every landing.\n\nEverything is a click. No sound. In a browser too: https://wladbelsky.github.io/Flight-Level/\n\nNot for real navigation. Free software (GPL-3.0), the source: https://github.com/wladbelsky/Flight-Level",
+ "description": "The instrument panel of an airliner of the eighties, flying real routes between real airports while you work.\n\nType an airport's ICAO code on the cockpit's keys, press EXEC, and the aeroplane goes there by itself, in real time: push-back, engine start, taxi, take-off, real airways from beacon to beacon, the approach, the landing, the stand. Then it chooses the next airport, or waits for yours.\n\n• 3580 airports with their real runways and frequencies, 7345 airways.\n• Dials with needles and drums, a map with terrain and weather radar, a terminal with its keyboard.\n• Controllers who talk to you, on the airports' own frequencies.\n• An autopilot that listens: set a heading, a height or a speed, and hand it back.\n• The sun where it really is, coming in by the side windows; the panel lit from behind by night.\n• Weather by the climate and the season, storms that are flown round, rough air.\n• The music you listen to, on the ADF.\n• Now and then a hold, a go-around, another airport, a small fault; a logbook with a mark for every landing.\n\nEverything is a click. No sound. In a browser too: https://wladbelsky.github.io/Flight-Level/\n\nNot for real navigation. Free software (GPL-3.0), the source: https://github.com/wladbelsky/Flight-Level",
  "file": "index.html",
  "preview": "preview.gif",
  "type": "web",
@@ -13,7 +13,7 @@
   "Vehicle"
  ],
  "general": {
-  "supportsaudioprocessing": false,
+  "supportsaudioprocessing": true,
   "properties": {
    "schemecolor": {
     "order": 0,
@@ -332,6 +332,18 @@
       "value": "none"
      }
     ]
+   },
+   "music": {
+    "order": 13,
+    "text": "Your music on the ADF (map's corner)",
+    "type": "bool",
+    "value": true
+   },
+   "bass": {
+    "order": 14,
+    "text": "The needles tremble with its bass",
+    "type": "bool",
+    "value": false
    }
   }
  }

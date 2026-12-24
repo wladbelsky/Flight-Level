@@ -103,7 +103,9 @@ const PAGES = (() => {
               label: 'FUEL',
               m: 'NEXT FLIGHT',
               l: (FLY.st.fuel / 1000).toFixed(1) + ' T',
-              r: (FLY.st.back || FLY.st.then || (DESK.autoNext ? 'AUTO' : 'NONE')) + '>',
+              r:
+                (FLY.st.back || FLY.st.then || (FLY.st.later ? 'TIMER' : '') || (DESK.autoNext ? 'AUTO' : 'NONE')) +
+                '>',
             },
           ],
         };
@@ -112,7 +114,7 @@ const PAGES = (() => {
       key(side, i) {
         if (side !== 'R' || i !== 4 || DESK.leaf || !route()) return;
         const code = DESK.pad.trim();
-        if (!code && !FLY.st.then) return void (DESK.note = 'TYPE IT FIRST');
+        if (!code && !FLY.st.then && !FLY.st.later) return void (DESK.note = 'TYPE IT FIRST');
         const why = FLY.queue(code);
         DESK.note = why || (code ? '' : 'NEXT FLIGHT TAKEN BACK');
         if (!why) DESK.pad = '';
@@ -457,6 +459,8 @@ const PAGES = (() => {
               l: '<' + { screen: 'ON THE SCREEN', log: 'IN THE LOG', none: 'NONE' }[CFG.checks],
               r: 'SEE>',
             },
+            { label: 'MUSIC ON THE ADF', m: 'WALLPAPER ENGINE ONLY', l: '<' + (CFG.music ? 'ON' : 'OFF') },
+            { label: 'NEEDLES TREMBLE TO IT', l: '<' + (CFG.bass ? 'ON' : 'OFF') },
           ],
         ][DESK.leaf],
       }),
@@ -466,6 +470,8 @@ const PAGES = (() => {
           if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
           else if (i === 1) Object.assign(DESK, { page: 'CB', leaf: 0, view: '' });
           else if (i === 2 && side === 'R') Object.assign(DESK, { page: 'CHECK', leaf: 0 });
+          else if (i === 3) choose('music', !CFG.music);
+          else if (i === 4) choose('bass', !CFG.bass);
           else if (i === 2) choose('checks', next(['screen', 'log', 'none'], CFG.checks));
         } else if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');

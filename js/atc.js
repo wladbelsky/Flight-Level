@@ -309,6 +309,7 @@ const ATC = (() => {
           'crew',
           `${short(e.min)} TIMER CANCELLED: ${{ NEW: 'NEW DESTINATION', AROUND: 'GOING AROUND, LANDING LATER', ELSEWHERE: 'LANDING ELSEWHERE' }[e.why]}`
         ),
+      LATER: e => put(e.ms, 'crew', `NEXT FLIGHT ${span(e.min)}: DOWN AT ${clock(e.due)}, CHOSEN ON THE STAND`),
       FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
       FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
       ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),

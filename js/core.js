@@ -63,6 +63,8 @@ const CFG = {
   handBack: 600, // s: how long one's own numbers steer untouched (0: till they are given back)
   rest: 600, // s on the stand before the next flight is chosen by itself
   checks: 'screen', // the checklists: screen (the crew opens their page) | log | none
+  music: true, // the PC's music on the ADF (js/music.js)
+  bass: false, // … and its bass in the needles
   traffic: 'all', // the other aeroplanes: none | map | all (on the radio as well)
   often: 'usual', // how often something happens on a flight (js/events.js)
   pack: 1, // at cruise the way is made so many times shorter (js/flight.js: `st.pack`); time stays as it is

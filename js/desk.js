@@ -245,7 +245,10 @@ const DESK = {
   },
   /* what the number being typed will do, said beside it before EXEC is pressed (the user, 2026-12-24: so the timer is found) */
   hint() {
-    const min = this.pend || !['PARK', 'CLIMB', 'CRUISE'].includes(FLY.st.phase) ? null : this.minutes(this.pad);
+    const min =
+      this.pend || !['PARK', 'CLIMB', 'CRUISE', 'ROLLOUT', 'TAXIIN', 'SHUTDOWN'].includes(FLY.st.phase)
+        ? null
+        : this.minutes(this.pad);
     if (min === null) return null;
     if (min < FLIGHT.SHORT) return [`AT LEAST ${FLIGHT.SHORT} MIN`, 'a'];
     if (min > FLIGHT.LONG) return [`AT MOST ${FLIGHT.LONG / 60} H`, 'a'];

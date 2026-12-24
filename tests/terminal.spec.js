@@ -101,6 +101,9 @@ test('a setting changed on the panel stands over Wallpaper Engine’s, till that
   expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([5, false]);
   await wp.eval(() => __t.props({ timescale: '20' }));
   expect(await wp.eval(() => CFG.pack)).toBe(20);
+  // … and put back there it is what it says there, not what the panel once had
+  await wp.eval(() => __t.props({ timescale: '1' }));
+  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([1, false]);
 });
 
 test('the flight is kept, and flown on for the time it was closed', async ({ wp, page: p }) => {

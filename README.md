@@ -37,6 +37,8 @@ or take the autopilot's knobs in your own hands.
   you have set wrong.
 - **Something is wrong?** Press `MASTER CAUTION` and the terminal shows what to look at. Find the cause before the crew does, and the logbook
   remembers it.
+- **Your music on the ADF**, as crews once listened to broadcast stations: artist and title in the map's corner, a needle that swings with it.
+  In Wallpaper Engine only.
 - **171 circuit breakers**: pull one and its instrument dies, or the engine does not start, or the cabin loses its air and down you go. As on a
   real aeroplane there is a spare way for everything, so every flight still lands; the crew puts back what you pull, the sooner the more it is.
   Beside the panel on a wide screen, on the terminal (`SETUP`, fourth leaf) on any.

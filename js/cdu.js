@@ -104,7 +104,8 @@ const CDU = {
     const g = this.g,
       { W, H, COL } = this,
       line = (s, x, y, size, col, al = 'left', weight = 400) => {
-        g.font = `${weight} ${size}px "B612 Mono"`;
+        // (a song's name may be in letters it has not got)
+        g.font = `${weight} ${size}px "B612 Mono", Consolas, monospace`;
         g.textAlign = al;
         g.fillStyle = col;
         g.fillText(s, x, y);

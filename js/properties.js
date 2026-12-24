@@ -318,5 +318,17 @@ const WE_PROPERTIES = {
     "value": "none"
    }
   ]
+ },
+ "music": {
+  "order": 13,
+  "text": "Your music on the ADF (map's corner)",
+  "type": "bool",
+  "value": true
+ },
+ "bass": {
+  "order": 14,
+  "text": "The needles tremble with its bass",
+  "type": "bool",
+  "value": false
  }
 };

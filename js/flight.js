@@ -214,6 +214,7 @@ const FLIGHT = (() => {
     const FINE = 13, // nm before the runway from where all is as it is
       GROUND = 8.2 / 60, // h from the push back to the wheels' leaving the ground
       { SHORT, LONG } = SPANS;
+    const HOME = ['ROLLOUT', 'TAXIIN', 'SHUTDOWN'];
     /* minutes that can be saved of so many miles by `st.trim` */
     const quick = nm => (lasts(nm, 60) * 60 - 5.7) * (1 - 1 / 1.38);
     /* a time that fits: chosen by the miles so that there is something to give and to take */
@@ -235,6 +236,13 @@ const FLIGHT = (() => {
         if (min > most) return `AT MOST ${most} MINUTES`;
         set();
         say('TIMER', { min, to: st.to, due: st.due });
+        return '';
+      }
+      // (this flight is over: the next one's, chosen on the stand)
+      if (HOME.includes(st.phase)) {
+        st.back = st.goal = st.tried = st.then = null;
+        st.later = { due: st.ms + min * 60e3, min };
+        say('LATER', { ...st.later });
         return '';
       }
       if (st.phase !== 'PARK') return 'WAIT FOR THE TAKE-OFF';
@@ -365,7 +373,7 @@ const FLIGHT = (() => {
       }
       if (NAV.dist(ends().b.lat, ends().b.lon, b.lat, b.lon) < 40) return 'TOO NEAR';
       // (said now, it goes before where it was bound for)
-      st.back = null;
+      st.back = st.later = null;
       st.then = b.icao;
       say('THEN', { to: b.icao });
       return '';
@@ -373,7 +381,7 @@ const FLIGHT = (() => {
     /* where to after this flight; nothing: whatever comes by itself → '' or why not */
     function queue(code) {
       if (!code) {
-        st.then = null;
+        st.then = st.later = null;
         return '';
       }
       const b = apt(code),
@@ -383,6 +391,7 @@ const FLIGHT = (() => {
       const gc = NAV.dist(a.lat, a.lon, b.lat, b.lon);
       if (gc < 40) return 'TOO NEAR';
       if (PLANE.fuelFor(gc * 1.04) > PLANE.TANKS) return 'BEYOND RANGE';
+      st.later = null;
       st.then = b.icao;
       say('THEN', { to: b.icao });
       return '';
@@ -1167,6 +1176,7 @@ const FLIGHT = (() => {
         if (
           !st.to &&
           !st.then &&
+          !st.later &&
           (st.auto || st.back) &&
           ((st.t <= dt + 1e-9 && st.wait > 90) || (st.wait > 60 && st.wait - dt <= 60))
         )
@@ -1179,6 +1189,20 @@ const FLIGHT = (() => {
         if (st.wait > 0 || (st.to && st.load > st.fuel)) return;
         // (it would be there too early: it waits here)
         if (st.due && st.to && st.ms + (GROUND + lasts(st.route.nm, 1) * 0.97) * 3600e3 < st.due) return;
+        // the time that was typed on the way in: from then on, or if that has become too short, from now
+        if (!st.to && st.later) {
+          const { due, min } = st.later,
+            left = (due - st.ms) / 60e3;
+          st.later = null;
+          if (left >= SHORT && !timer(left)) {
+            st.due = due;
+            st.mins = min;
+            return;
+          }
+          const why = timer(min);
+          if (why) say('REFUSED', { to: 'TIMER', why });
+          return;
+        }
         if (!st.to && st.then && !st.back) {
           const to = st.then,
             why = plan(apt(to));
@@ -1533,7 +1557,7 @@ const FLIGHT = (() => {
           st.at = st.to;
           st.to = null;
           if (!st.seen.includes(st.at)) st.seen.push(st.at);
-          st.wait = o.quick ? 2 : st.then ? 45 : (st.rest ?? TURNROUND);
+          st.wait = o.quick ? 2 : st.then || st.later ? 45 : (st.rest ?? TURNROUND);
           st.gs = 0;
           park();
           phase('PARK');
@@ -1651,7 +1675,8 @@ const FLIGHT = (() => {
       S.rough = sky.rough;
       S.storm = sky.near;
       // s till the next flight is chosen by itself (null: it is not)
-      S.rest = st.phase === 'PARK' && !st.to && !st.then && (st.auto || st.back) ? Math.max(0, st.wait) : null;
+      S.rest =
+        st.phase === 'PARK' && !st.to && !st.then && !st.later && (st.auto || st.back) ? Math.max(0, st.wait) : null;
       // the height it goes to: the cruise, then where the glide path is met
 
       S.level =

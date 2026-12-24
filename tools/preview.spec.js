@@ -68,6 +68,22 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* music on the ADF: the map's corner, the log */
+  ...[
+    ['music-day', 15.6, 'The Tangents', 'Night Flight to Quillon'],
+    ['music-night', 1, 'Нордкап', 'Огни полосы'],
+  ].map(([name, hour, artist, title]) => ({
+    name,
+    query: `from=EGLL&to=LIRF&seed=4&hour=${hour}&rel=112&ahead=2600&events=never`,
+    set: `MUSIC.track({ artist: '${artist}', title: '${title}' }); MUSIC.state({ state: 1 }); for (let i = 0; i < 150; i++) { MUSIC.heard(new Array(128).fill(i % 20 < 9 ? 0.5 : 0.3)); step(0.033); } DESK.ndDirty = true`,
+    sim: 0.1,
+  })),
+  {
+    name: 'music-noident',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600&events=never',
+    set: 'for (let i = 0; i < 250; i++) { MUSIC.heard(new Array(128).fill(i % 20 < 9 ? 0.5 : 0.3)); step(0.033); } DESK.ndDirty = true',
+    sim: 0.1,
+  },
   /* something is wrong: the list for it */
   {
     name: 'trouble-map',

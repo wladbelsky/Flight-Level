@@ -64,6 +64,12 @@ const PROP = {
   checks: v => {
     CFG.checks = ['log', 'none'].includes(v) ? v : 'screen';
   },
+  music: v => {
+    CFG.music = !!v;
+  },
+  bass: v => {
+    CFG.bass = !!v;
+  },
   traffic: v => {
     CFG.traffic = ['none', 'map'].includes(v) ? v : 'all';
     TFC.at = -9;
@@ -102,6 +108,19 @@ const CHOSEN = {
     const c = (STORE.get('chosen') || {})[k];
     return c && String(c.of) === String(v) ? c.is : v;
   },
+  /* Wallpaper Engine's own have come: where one has been changed there, the panel's choice is over for good (it came back once the
+     property was set to what it had been) */
+  drop(p) {
+    const all = STORE.get('chosen');
+    if (!all) return;
+    let n = 0;
+    for (const k in p)
+      if (all[k] && p[k] && 'value' in p[k] && String(all[k].of) !== String(p[k].value)) {
+        delete all[k];
+        n++;
+      }
+    if (n) STORE.set('chosen', all);
+  },
 };
 function choose(k, v) {
   if (!CFG.we) return SETTINGS.set(k, v);
@@ -119,6 +138,7 @@ window.wallpaperPropertyListener = {
     // (a save code is loaded once and not kept here as well)
     for (const k in p) if (p[k] && 'value' in p[k] && k !== 'savecode') keep[k] = { value: p[k].value };
     STORE.set('we', keep);
+    CHOSEN.drop(p);
     applyUserProperties(p);
   },
   applyGeneralProperties(p) {
@@ -477,7 +497,7 @@ const LOG = {
   lines: [], // { ms, who, text }, the newest last
   MOST: 400,
   // (oth, otr: the controller to somebody else, and that one's answer)
-  COLOR: { head: 'c', atc: 'g', us: 'w', crew: 'a', note: 'a', oth: 'd', otr: 'd' },
+  COLOR: { adf: 'm', head: 'c', atc: 'g', us: 'w', crew: 'a', note: 'a', oth: 'd', otr: 'd' },
   cut: null,
   /* the lines as they stand on the screen: [text, colour] */
   wrapped() {
@@ -486,7 +506,11 @@ const LOG = {
     for (const { ms, who, text } of this.lines) {
       const c = this.COLOR[who] || 'g';
       let line =
-        who === 'head' || who === 'crew' || who === 'note' ? PAGES.hhmm(ms) : who === 'us' || who === 'otr' ? ' -' : '';
+        who === 'head' || who === 'crew' || who === 'note' || who === 'adf'
+          ? PAGES.hhmm(ms)
+          : who === 'us' || who === 'otr'
+            ? ' -'
+            : '';
       for (const w of text.split(' ')) {
         if (line && line.length + 1 + w.length > CDU.COLS) {
           out.push([line, c]);
@@ -722,6 +746,8 @@ function follow(dt) {
   CB.lamps(S);
   ALARM.step(S, dt);
   TROUBLE.step(dt);
+  MUSIC.step(dt);
+  MUSIC.shake(S);
   CHECK.step(dt);
   // (a page of numbers is written anew every second or two; what is typed at once)
   const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);

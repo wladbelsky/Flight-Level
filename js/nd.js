@@ -45,6 +45,15 @@ const ND = {
     KIT.put('hollow', new THREE.PlaneGeometry(w - 0.5, h - 0.5), cx, cy, z - 1.8);
     this.collar(cx, cy + sy, sw, sh, z);
     Object.assign(this, SCREEN.tube(cx, cy + sy, sw, sh, z, this.W, this.H));
+    // the needle of the music's loudness, over the corner `station` draws
+    this.vu = KIT.mesh(
+      new THREE.MeshBasicNodeMaterial({ color: '#ffc46a' }),
+      new THREE.PlaneGeometry(0.055, 1.06).translate(0, 0.53, 0),
+      false
+    );
+    this.vu.position.set(cx + (this.VU[0] / this.W - 0.5) * sw, cy + sy + (0.5 - this.VU[1] / this.H) * sh, z - 0.24);
+    this.vu.visible = false;
+    DECK.root.add(this.vu);
     const y = cy - 7.15;
     KNOBS.add('ndmode', cx - 9.6, y - 0.25, z, 0.78, 1.05, {
       flutes: 18,
@@ -69,6 +78,46 @@ const ND = {
     });
     for (const a of [-1, 1])
       for (const b of [-1, 1]) KIT.screw(cx + a * (w / 2 - 0.5), cy + b * (h / 2 - 0.5), z, 0.95);
+  },
+  VU: [952, 706], // px: where the needle turns
+  /* the needle: 0 … 1, or −1: there is none */
+  level(k) {
+    if (!this.vu) return;
+    this.vu.visible = k >= 0 && !CB.dead('map');
+    this.vu.rotation.z = lerp(0.85, -0.85, clamp(k, 0, 1));
+  },
+  /* the station the ADF is tuned to: the PC's music (js/music.js) */
+  station() {
+    if (!MUSIC.on) return;
+    const { g, W, H, COL: C } = this,
+      [x, y] = this.VU;
+    g.fillStyle = '#020605';
+    g.fillRect(W - 394, H - 186, 394, 186);
+    // the scale: the last quarter of it is loud
+    g.lineWidth = 3;
+    for (const [a, b, c] of [
+      [-0.85, 0.42, C.ink],
+      [0.42, 0.85, '#ff5a3c'],
+    ]) {
+      g.strokeStyle = c;
+      g.beginPath();
+      g.arc(x, y, 68, a - Math.PI / 2, b - Math.PI / 2);
+      g.stroke();
+    }
+    g.strokeStyle = C.ink;
+    g.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      const a = lerp(-0.85, 0.85, i / 6) - Math.PI / 2;
+      g.moveTo(x + 68 * Math.cos(a), y + 68 * Math.sin(a));
+      g.lineTo(x + 76 * Math.cos(a), y + 76 * Math.sin(a));
+    }
+    g.stroke();
+    this.text('ADF 1', W - 26, H - 142, 28, C.cyan, 'right');
+    this.text(MUSIC.khz + ' KHZ', W - 26, H - 106, 28, C.cyan, 'right');
+    // (a station that does not say who it is)
+    if (!MUSIC.named) return this.text('NO IDENT', W - 26, H - 62, 27, C.amber, 'right');
+    this.text(MUSIC.cut(MUSIC.artist || MUSIC.title), W - 26, H - 62, 27, C.ink, 'right');
+    if (MUSIC.artist) this.text(MUSIC.cut(MUSIC.title), W - 26, H - 26, 27, C.green, 'right');
   },
   collar(x, y, w, h, z) {
     KIT.put(
@@ -568,7 +617,7 @@ const ND = {
   },
   text(s, x, y, size, col, al = 'left', weight = 400) {
     const g = this.g;
-    g.font = `${weight} ${size}px "B612 Mono"`;
+    g.font = `${weight} ${size}px "B612 Mono", Consolas, monospace`;
     g.textAlign = al;
     g.fillStyle = col;
     g.fillText(s, x, y);
@@ -976,6 +1025,7 @@ const ND = {
     this.text(close ? 'GND' : mode, 26, H - 24, 28, C.green);
     if (!close && (mode === 'MAP' || plan))
       this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
+    this.station();
     this.tex.needsUpdate = true;
   },
 };

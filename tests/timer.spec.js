@@ -111,7 +111,7 @@ test('typed on the keys: the terminal counts down, the clock’s small window to
     // hours.minutes, and what is no time
     DESK.pad = '1.30';
     DESK.exec();
-    out.taxiing = DESK.note;
+    out.taxiing = [DESK.note, FLY.st.later && FLY.st.later.min, PAGES.ALL.RTE.show().rows[4].r];
     return out;
   });
   expect(r.log).toMatch(/45 MINUTES FROM NOW: DOWN AT .+ AT \d{4}/);
@@ -129,5 +129,32 @@ test('typed on the keys: the terminal counts down, the clock’s small window to
   expect(r.clock).toBeGreaterThan(44 * 60);
   expect(r.end).toBe('TIME IS UP: 45 MIN');
   expect(r.last).toMatch(/45 MINUTES ARE UP/);
-  expect(r.taxiing).toBe('WAIT FOR THE TAKE-OFF');
+  // (this flight is over: it is the next one's)
+  expect(r.taxiing).toEqual(['', 90, 'TIMER>']);
+});
+
+test('a time typed on the way to the stand is the next flight’s', () => {
+  const { FLIGHT } = load();
+  for (const min of [40, 26]) {
+    const f = FLIGHT.create({
+      at: 'EGLL',
+      ms: Date.UTC(2026, 11, 24, 9),
+      seed: 4,
+      auto: false,
+      wait: 1,
+      often: 'never',
+    });
+    f.go('EHAM');
+    for (let i = 0; i < 40000 && f.st.phase !== 'TAXIIN'; i++) f.step(0.5);
+    const at = f.st.ms;
+    expect(f.timer(min)).toBe('');
+    expect([f.st.to, f.st.due]).toEqual(['EHAM', null]);
+    for (let i = 0; i < 4000 && !f.st.due; i++) f.step(0.5);
+    expect([f.st.at, f.st.phase, f.st.mins]).toEqual(['EHAM', 'PARK', min]);
+    // (forty minutes from when they were typed; of twenty-six too few are left at the stand)
+    const from = min === 40 ? at : f.st.ms;
+    expect(Math.abs(f.st.due - from - min * 60e3)).toBeLessThan(2000);
+    for (let i = 0; i < 40000 && f.st.phase !== 'ROLLOUT'; i++) f.step(0.5);
+    expect(Math.abs(f.st.ms - from - min * 60e3), min).toBeLessThan(150e3);
+  }
 });
