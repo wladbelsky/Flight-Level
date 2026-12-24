@@ -28,4 +28,4 @@ the microphone."
 ## Known
 - A speech recogniser read all lines of `A` as written, but for "QNH", which it does not know as a word: listen to it.
 - "Niner" is heard by it as "nine", in the lines and in the pieces alike. `ctl-f/knots_end` is heard as "not".
-- 45 minutes for four voices, 24 lines (three takes each) and 148 pieces (two to four takes each).
+- 45 minutes for four voices, 26 lines (three takes each) and 148 pieces (two to four takes each).
