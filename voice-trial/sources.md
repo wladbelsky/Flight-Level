@@ -1,31 +1,37 @@
-# A trial of the controller's and the crew's voices
+# Voices for the controllers, the crew and the height callouts
 
-Synthetic speech, made on 2026-12-24 on a PC with an RTX 5080. Not a part of the wallpaper yet.
+Synthetic speech, made on 2026-12-24. Not a part of the wallpaper yet. This replaces the first trial (see the branch's
+history), whose voices spoke too fast.
 
-- Model: Ming-3.0-tts, 0.5B (inclusionAI), licence MIT. Package text normalisation off; temperature 0.6.
-- The voices are designed from descriptions in words. No recording of a real person or of real radio traffic was used.
-- Each voice was designed once (5.6–6.4 s of speech), and all that it says was then spoken after that take.
+**Chosen by the user:** the controller `controller`, the height callouts `heights/low`. They listened to the controller on the
+light radio.
 
-| Voice | Description | Seed |
-|---|---|---|
-| `ctl-m1` | a man of about forty, a controller at work; medium-pitched, clear, dry | 501 |
-| `ctl-f` | a woman of about thirty-five, a controller at work; clear, firm, rather low | 500 |
-| `ctl-m2` | a man of about fifty-five, a controller at work; deep, slightly hoarse | 503 |
-| `crew` | a man of about forty-five, a captain on the radio; low, calm, relaxed | 502 |
+- Model: Ming-3.0-tts, 0.5B, by inclusionAI (https://github.com/inclusionAI/Ming-3.0-tts), licence MIT. Temperature 0.8 for
+  the controller and the crew.
+- Every voice was designed by the model from a description in words, then spoke on after one take of its own. No recording of
+  a real person, of real radio traffic or of a real callout unit was used.
 
-To each description was added: "Even pace and brisk, words run together, flat and routine, no acting, no emotion, close to
-the microphone."
+| Voice | Description |
+|---|---|
+| `controller` | a middle-aged American man, a mission controller on a radio net; low, warm, slightly gravelly; relaxed and conversational, natural rise and fall (a voice first made for Earth Fleet Task Force) |
+| `crew` | an experienced flight controller on the radio, calm but engaged, natural, varied intonation (from the same cast) |
+| `heights/low` | a man of about fifty with a deep, heavy, steady voice; low, flat, even, falling tone |
+| `heights/dry`, `heights/old` | not chosen: about forty-five, low, dry, hard; about sixty, low, slightly rough, stern |
 
-## Files (24 kHz, mono)
-- `tracks/<A|B>_<controller>_<clean|light|strong>.flac`: the same twelve lines, the crew answering.
-  - `A`: every line spoken whole. `B`: put together of the pieces, 12 ms between them, 130 ms at a comma.
-  - `clean`: as spoken. `light`: 300–3100 Hz, a soft compressor, a little hiss. `strong`: 340–2850 Hz, overdriven, more hiss.
-    Both with a click as the key is pressed and let go.
-- `pieces/<voice>/<words>_<mid|end>.wav`: clean, levelled; `_mid` has the tone of the middle of a row, `_end` of its end. Each
-  is cut out of a longer phrase.
-- `gen.py`: how it was made (paths are of that PC).
+## Files (24 kHz, mono, 16 bit)
+- `tracks/<A|B>_<clean|light|strong>.flac`: the same twelve lines. `A`: phrases spoken whole, 0.32 s between them. `B`: put
+  together of the pieces, 45 ms between them, 260 ms at a comma. `light`: 300–3100 Hz, a soft compressor, a little hiss;
+  `strong`: 340–2850 Hz, overdriven, more hiss.
+- `lines/`: the lines of `A`, clean, one file each.
+- `pieces/<voice>/<words>_<mid|end>.wav`: clean, levelled; `_mid` has the tone of the middle of a row, `_end` of its end.
+- `heights/<voice>/`: nine phrases, clean, trimmed; `heights/<voice>-all.wav`: a second apart, 300–3800 Hz, slightly
+  saturated.
+- `made-by/`: the scripts (paths are of the PC they ran on).
 
 ## Known
-- A speech recogniser read all lines of `A` as written, but for "QNH", which it does not know as a word: listen to it.
-- "Niner" is heard by it as "nine", in the lines and in the pieces alike. `ctl-f/knots_end` is heard as "not".
-- 45 minutes for four voices, 26 lines (three takes each) and 148 pieces (two to four takes each).
+- Checked by a speech recogniser, not by ear. It reads the lines as written, but does not make out "QNH", and writes "niner"
+  as "nine" with every voice and model tried. Listen to these.
+- In `B` some single figures are read less surely than in `A` ("four" as "fort" or "our").
+- Speech must not be slowed down by stretching: the user found it robotic and hoarse. Calm comes from short phrases, real
+  pauses, and the calmest good take of several.
+- Time: about 15 minutes for 26 phrases and 64 pieces, three processes at once on an RTX 5080.
