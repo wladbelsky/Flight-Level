@@ -1,0 +1,8 @@
+# batch 1: pieces the recognisers did not read as written: file | what they heard. Listen to these; nothing is missing.
+controller/halcyr_mid | "How's there?", "holl sir"
+crew/halcyr_mid | "Palsir", "hel sir"
+crew/korund_mid | "Corrent", "corrand"
+crew/stenfjord_mid | "Stentor", "stantard"
+crew/veluna_mid | "The Luna", "volune"
+crew/mach_mid | "Math", "mak"
+controller/feet_end | "Feed"
