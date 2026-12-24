@@ -99,12 +99,12 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/music.js` | `MUSIC`: what Wallpaper Engine tells of the PC's music: `on`, `level`, `bass`; `step`, `shake(S)` |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
-| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `CHOSEN` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
+| `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `OWNER` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=62`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=63`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -152,8 +152,9 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - `go(code)`: on the stand and while taxiing the flight is planned anew, in the air the way goes on from here
   (`reroute`), later it is the next flight (`st.then`). `direct(i)`, `land(id)`, `legs()` serve the terminal's pages.
 - Typed + EXEC flies; a page's key puts something in `DESK.pend`, EXEC does it, CLR forgets it.
-- Settings can be changed on the terminal's SETUP page: in Wallpaper Engine the panel's choice (`CHOSEN`) stands till
-  the property itself is changed; in a browser it is the drawer's setting.
+- **One owner for a setting** (the user, 2026-12-24; js/main.js `OWNER`): what is on SETUP has `"condition": "here.value == true"` in project.json. `here` off: the
+  panel's (STORE 'panel'), hidden in Wallpaper Engine and passed over though it sends them; on: Wallpaper Engine's, SETUP is read only. A new setting on SETUP: the
+  condition, a row in `PAGES.ALL.SETUP.BOTH`. In a browser the drawer and SETUP are one.
 - An address with `from` or `to` neither reads nor keeps the saved flight (tests, sheets).
 - **By hand** (`hand(what, v)`, `give(what)`, state `st.ap`): heading, height (FL CH, V/S, ALT hold), speed; what is null in
   `st.ap` is flown as planned. `guard` takes them back: ground within 1500 ft ahead (`o.ground`, the page gives

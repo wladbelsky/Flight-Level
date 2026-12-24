@@ -396,7 +396,23 @@ const PAGES = (() => {
       },
     },
     SETUP: {
-      show: () => ({
+      /* which rows of each leaf Wallpaper Engine has as well: locked if it sets them (js/main.js `OWNER`) */
+      BOTH: [
+        [0, 1, 2, 3, 4],
+        [0, 1, 2, 3],
+        [0, 3],
+        [0, 2, 3, 4],
+      ],
+      locked(i) {
+        return OWNER.locked && this.BOTH[DESK.leaf].includes(i);
+      },
+      show() {
+        const p = this.rows();
+        if (OWNER.locked) p.title = 'SETUP (READ ONLY)';
+        p.rows = p.rows.map((r, i) => (this.locked(i) ? { ...r, l: r.l.replace(/^</, ' '), c: 'd' } : r));
+        return p;
+      },
+      rows: () => ({
         title: 'SETUP',
         n: 4,
         rows: [
@@ -466,6 +482,8 @@ const PAGES = (() => {
       }),
       key(side, i) {
         const other = x => (x === 'crew' ? 'hand' : 'crew');
+        if (this.locked(i) && !(DESK.leaf === 3 && i === 2 && side === 'R'))
+          return void (DESK.note = 'SET IN WALLPAPER ENGINE');
         if (DESK.leaf === 3) {
           if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
           else if (i === 1) Object.assign(DESK, { page: 'CB', leaf: 0, view: '' });

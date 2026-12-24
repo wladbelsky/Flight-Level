@@ -12,6 +12,7 @@ let dirty = true; // something on the picture has changed: a frame that would be
 /* ---------- Wallpaper Engine properties ---------- */
 const PROP = {
   schemecolor: () => {},
+  here: () => {}, // (`OWNER`)
   light: v => {
     CFG.light = clamp(+v, 0, 150);
     if (ready) {
@@ -96,38 +97,42 @@ const PROP = {
     location.reload();
   },
 };
+/* Who sets the flight (the user, 2026-12-24)? What stands on the terminal's SETUP is a property of Wallpaper Engine as well, but a page
+   cannot change what is seen there: two places, two numbers. So only one of them counts. The property `here` is off: the panel sets
+   them (kept in 'panel'), Wallpaper Engine hides them (project.json `condition`) and what it sends of them all the same is passed over.
+   On: they are Wallpaper Engine's, and SETUP only shows them. What is not on SETUP (graphics, light, the task bar) is always its own. In
+   a browser the drawer and SETUP are one and the same */
+const OWNER = {
+  BOTH: new Set(Object.keys(WE_PROPERTIES).filter(k => WE_PROPERTIES[k].condition)),
+  get locked() {
+    return CFG.we && CFG.here;
+  },
+  /* all of them as whoever counts has them */
+  settle() {
+    const from = CFG.here ? STORE.get('we') || {} : STORE.get('panel') || {};
+    for (const k of this.BOTH) {
+      const v = CFG.here ? from[k] && from[k].value : from[k];
+      PROP[k](v === undefined ? WE_PROPERTIES[k].value : v);
+    }
+  },
+};
 function applyUserProperties(p) {
-  for (const k in p) if (PROP[k] && p[k] && 'value' in p[k]) PROP[k](CFG.we ? CHOSEN.of(k, p[k].value) : p[k].value);
+  const ok = k => PROP[k] && p[k] && 'value' in p[k];
+  if (CFG.we && ok('here')) {
+    CFG.here = !!p.here.value;
+    OWNER.settle();
+  }
+  for (const k in p) if (ok(k) && k !== 'here' && (!CFG.we || CFG.here || !OWNER.BOTH.has(k))) PROP[k](p[k].value);
   DESK.cduDirty = true;
   dirty = true;
 }
-/* A setting changed on the panel (the terminal's SETUP). Wallpaper Engine hands its own value over at every start and the
-   page cannot change it: the panel's stands till the property itself is changed */
-const CHOSEN = {
-  of(k, v) {
-    const c = (STORE.get('chosen') || {})[k];
-    return c && String(c.of) === String(v) ? c.is : v;
-  },
-  /* Wallpaper Engine's own have come: where one has been changed there, the panel's choice is over for good (it came back once the
-     property was set to what it had been) */
-  drop(p) {
-    const all = STORE.get('chosen');
-    if (!all) return;
-    let n = 0;
-    for (const k in p)
-      if (all[k] && p[k] && 'value' in p[k] && String(all[k].of) !== String(p[k].value)) {
-        delete all[k];
-        n++;
-      }
-    if (n) STORE.set('chosen', all);
-  },
-};
+/* a setting changed on the panel */
 function choose(k, v) {
+  if (OWNER.locked) return void (DESK.note = 'SET IN WALLPAPER ENGINE');
   if (!CFG.we) return SETTINGS.set(k, v);
-  const we = STORE.get('we') || {},
-    all = STORE.get('chosen') || {};
-  all[k] = { of: we[k] ? we[k].value : WE_PROPERTIES[k].value, is: v };
-  STORE.set('chosen', all);
+  const mine = STORE.get('panel') || {};
+  mine[k] = v;
+  STORE.set('panel', mine);
   PROP[k](v);
   DESK.cduDirty = true;
 }
@@ -138,7 +143,6 @@ window.wallpaperPropertyListener = {
     // (a save code is loaded once and not kept here as well)
     for (const k in p) if (p[k] && 'value' in p[k] && k !== 'savecode') keep[k] = { value: p[k].value };
     STORE.set('we', keep);
-    CHOSEN.drop(p);
     applyUserProperties(p);
   },
   applyGeneralProperties(p) {
@@ -1067,7 +1071,7 @@ function perfReport(sec = 30) {
 
 async function init() {
   const we = STORE.get('we');
-  if (we) for (const k in we) if (PROP[k]) PROP[k](CHOSEN.of(k, we[k].value));
+  if (CFG.we) applyUserProperties({ here: { value: false }, ...we });
   SETTINGS.preload();
   // what is being made ready, on the radar's lowest line (a frame is let through, or it would never be seen)
   const say = s => {

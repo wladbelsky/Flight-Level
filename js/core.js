@@ -62,6 +62,7 @@ const CFG = {
   metric: false, // heights in metres on the altimeter and in the altitude window
   handBack: 600, // s: how long one's own numbers steer untouched (0: till they are given back)
   rest: 600, // s on the stand before the next flight is chosen by itself
+  here: false, // are SETUP's settings Wallpaper Engine's? (js/main.js `OWNER`)
   checks: 'screen', // the checklists: screen (the crew opens their page) | log | none
   music: true, // the PC's music on the ADF (js/music.js)
   bass: false, // … and its bass in the needles

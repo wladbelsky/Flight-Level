@@ -62,6 +62,9 @@ Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a brow
 - **AUTO NEXT** on the keyboard: whether the next airport is chosen by itself.
 
 ## Settings
+In Wallpaper Engine the flight is set on the panel itself (`SETUP`); switch on *Override panel settings* and those settings appear in
+its own window instead, and `SETUP` only shows them. Graphics, night light and the task bar are always there.
+
 | Property | What it does |
 |---|---|
 | The way at cruise | full length in real time, or 5, 20, 60 times shorter; the clock and the climb and descent stay real |

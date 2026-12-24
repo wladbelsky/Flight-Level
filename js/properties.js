@@ -50,7 +50,7 @@ const WE_PROPERTIES = {
   "value": 0
  },
  "timescale": {
-  "order": 1,
+  "order": 2,
   "text": "The way at cruise",
   "type": "combo",
   "value": "1",
@@ -71,16 +71,18 @@ const WE_PROPERTIES = {
     "label": "60 times shorter",
     "value": "60"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "autonext": {
-  "order": 2,
+  "order": 3,
   "text": "Choose the next airport by itself",
   "type": "bool",
-  "value": true
+  "value": true,
+  "condition": "here.value == true"
  },
  "nextspan": {
-  "order": 4,
+  "order": 5,
   "text": "Length of such flights",
   "type": "combo",
   "value": "medium",
@@ -101,10 +103,11 @@ const WE_PROPERTIES = {
     "label": "Any",
     "value": "any"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "maxaway": {
-  "order": 5,
+  "order": 6,
   "text": "Flies while closed, up to",
   "type": "combo",
   "value": "8",
@@ -125,16 +128,18 @@ const WE_PROPERTIES = {
     "label": "1 day",
     "value": "24"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "callsign": {
-  "order": 6,
+  "order": 7,
   "text": "Callsign",
   "type": "textinput",
-  "value": "TANGENT 417"
+  "value": "TANGENT 417",
+  "condition": "here.value == true"
  },
  "units": {
-  "order": 33,
+  "order": 16,
   "text": "Heights in",
   "type": "combo",
   "value": "ft",
@@ -147,10 +152,11 @@ const WE_PROPERTIES = {
     "label": "Metres",
     "value": "m"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "events": {
-  "order": 9,
+  "order": 10,
   "text": "Rare events on a flight",
   "type": "combo",
   "value": "usual",
@@ -171,10 +177,11 @@ const WE_PROPERTIES = {
     "label": "Often",
     "value": "often"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "handback": {
-  "order": 10,
+  "order": 11,
   "text": "My autopilot numbers steer for",
   "type": "combo",
   "value": "10",
@@ -195,10 +202,11 @@ const WE_PROPERTIES = {
     "label": "As long as set",
     "value": "0"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "turnround": {
-  "order": 3,
+  "order": 4,
   "text": "Pause before it is chosen",
   "type": "combo",
   "value": "10",
@@ -227,10 +235,11 @@ const WE_PROPERTIES = {
     "label": "60 minutes",
     "value": "60"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "weather": {
-  "order": 7,
+  "order": 8,
   "text": "Weather",
   "type": "combo",
   "value": "climate",
@@ -247,10 +256,11 @@ const WE_PROPERTIES = {
     "label": "Many storms",
     "value": "stormy"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "daytime": {
-  "order": 8,
+  "order": 9,
   "text": "Light",
   "type": "combo",
   "value": "sun",
@@ -271,7 +281,8 @@ const WE_PROPERTIES = {
     "label": "Always night",
     "value": "night"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "savecode": {
   "order": 90,
@@ -280,7 +291,7 @@ const WE_PROPERTIES = {
   "value": ""
  },
  "traffic": {
-  "order": 11,
+  "order": 12,
   "text": "Other aircraft",
   "type": "combo",
   "value": "all",
@@ -297,10 +308,11 @@ const WE_PROPERTIES = {
     "label": "Map and radio",
     "value": "all"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "checks": {
-  "order": 12,
+  "order": 13,
   "text": "Checklists",
   "type": "combo",
   "value": "screen",
@@ -317,17 +329,26 @@ const WE_PROPERTIES = {
     "label": "None",
     "value": "none"
    }
-  ]
+  ],
+  "condition": "here.value == true"
  },
  "music": {
-  "order": 13,
+  "order": 14,
   "text": "Your music on the ADF (map's corner)",
   "type": "bool",
-  "value": true
+  "value": true,
+  "condition": "here.value == true"
  },
  "bass": {
-  "order": 14,
+  "order": 15,
   "text": "The needles tremble with its bass",
+  "type": "bool",
+  "value": false,
+  "condition": "here.value == true"
+ },
+ "here": {
+  "order": 1,
+  "text": "Override panel settings",
   "type": "bool",
   "value": false
  }

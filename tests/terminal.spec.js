@@ -90,20 +90,45 @@ test('the log is paged backwards, the newest first', async ({ wp }) => {
   expect((await page(wp)).rows[0]).toMatch(/FUELLING TO/);
 });
 
-test('a setting changed on the panel stands over Wallpaper Engine’s, till that is changed', async ({ wp, page: p }) => {
+test('SETUP’s settings are the panel’s; with the switch in Wallpaper Engine on they are its own, and SETUP only shows them', async ({
+  wp,
+  page: p,
+}) => {
+  const again = async () => {
+      await p.reload();
+      await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
+    },
+    // (it sends all of them at every start, seen or not)
+    all = o =>
+      wp.eval(o => __t.props({ here: false, timescale: '20', autonext: true, units: 'm', bottom: 40, ...o }), o || {}),
+    is = () => wp.eval(() => [CFG.pack, DESK.autoNext, CFG.metric, CFG.bottom]);
   await wp.boot({ we: true });
-  await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
+  await all();
+  // hidden there, they do not count; what only it has does
+  expect(await is()).toEqual([1, true, false, 40]);
   await press(wp, 'fnSETUP', 'lskL2', 'fnNEXT', 'lskL1');
-  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([5, false]);
-  await p.reload();
-  await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
-  await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
-  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([5, false]);
-  await wp.eval(() => __t.props({ timescale: '20' }));
-  expect(await wp.eval(() => CFG.pack)).toBe(20);
-  // … and put back there it is what it says there, not what the panel once had
-  await wp.eval(() => __t.props({ timescale: '1' }));
-  expect(await wp.eval(() => [CFG.pack, DESK.autoNext])).toEqual([1, false]);
+  expect(await is()).toEqual([5, false, false, 40]);
+  await again();
+  expect(await is()).toEqual([5, false, false, 40]);
+  await all();
+  expect(await is()).toEqual([5, false, false, 40]);
+  // the switch on: its own at once, and SETUP cannot change them
+  await wp.eval(() => __t.props({ here: true }));
+  expect(await is()).toEqual([20, true, true, 40]);
+  await wp.eval(() => __t.props({ timescale: '60' }));
+  await press(wp, 'fnSETUP', 'lskL2');
+  let s = await page(wp);
+  expect([s.note, s.rows[1], (await is())[0]]).toEqual(['SET IN WALLPAPER ENGINE', ' 60 TIMES SHORTER', 60]);
+  await press(wp, 'fnAUTONEXT');
+  expect((await is())[1]).toBe(true);
+  // (what only the panel has can still be set there)
+  await press(wp, 'fnNEXT', 'fnNEXT', 'lskL2');
+  expect(await wp.eval(() => DESK.baroBy)).toBe('hand');
+  await again();
+  expect(await is()).toEqual([60, true, true, 40]);
+  // off again: the panel's as they were
+  await wp.eval(() => __t.props({ here: false }));
+  expect(await is()).toEqual([5, false, false, 40]);
 });
 
 test('the flight is kept, and flown on for the time it was closed', async ({ wp, page: p }) => {
@@ -209,7 +234,6 @@ test('a clock that ran ahead is set right on the stand, and the controllers stil
 
 test('the callsign: typed on SETUP, given by the property, heard on the radio, kept', async ({ wp, page: p }) => {
   await wp.boot({ we: true, query: 'from=UAAA' });
-  await wp.eval(() => __t.props({ callsign: 'TANGENT 417' }));
   await press(wp, 'fnSETUP', 'lskL1');
   expect((await page(wp)).note).toBe('TYPE IT FIRST');
   await press(wp, ...'POLARIS'.split('').map(c => 'k' + c), 'kSP', 'k7', 'k2', 'lskL1');
@@ -228,8 +252,8 @@ test('the callsign: typed on SETUP, given by the property, heard on the radio, k
   await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
   await wp.eval(() => __t.props({ callsign: 'TANGENT 417' }));
   expect(await wp.eval(() => CFG.call)).toBe('POLARIS 72');
-  // changed in Wallpaper Engine it is that one; strange letters are left out, nothing at all is the usual one
-  await wp.eval(() => __t.props({ callsign: '  sky*bird   9  ' }));
+  // set in Wallpaper Engine it is that one; strange letters are left out, nothing at all is the usual one
+  await wp.eval(() => __t.props({ here: true, callsign: '  sky*bird   9  ' }));
   expect(await wp.eval(() => [CFG.call, ATIS.call])).toEqual(['SKYBIRD 9', 'SKYBIRD 9']);
   await wp.eval(() => __t.props({ callsign: '' }));
   expect(await wp.eval(() => CFG.call)).toBe('TANGENT 417');
@@ -253,7 +277,7 @@ test('the gear lever answers a hand in the air, and the crew sets it right', asy
 test('on the stand the terminal counts down to the flight it chooses itself', async ({ wp }) => {
   await wp.boot({ we: true, query: 'from=UAAA' });
   await wp.eval(() => {
-    __t.props({ autonext: true, turnround: '20' });
+    choose('turnround', '20');
     DESK.autoNext = FLY.st.auto = true;
     FLY.st.wait = 754;
   });

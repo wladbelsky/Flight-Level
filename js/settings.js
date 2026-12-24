@@ -63,7 +63,8 @@ const SETTINGS = (() => {
 
   function build(panel) {
     const rows = Object.entries(WE_PROPERTIES)
-      .filter(([, d]) => d.type !== 'color')
+      // (`here`: a browser has no second place to set them)
+      .filter(([k, d]) => d.type !== 'color' && k !== 'here')
       .sort((a, b) => a[1].order - b[1].order);
     panel.innerHTML = '<div class="h">Settings</div>';
     if (SOUND.allowed) sound(panel);
