@@ -70,6 +70,8 @@ const CHART = (() => {
     W = 0,
     H = 0;
   async function load() {
+    // (unpacked now, not in the middle of a flight)
+    for (const k in DATA_LAND) open(k);
     const img = new Image();
     img.src = 'data:image/png;base64,' + DATA_TERRAIN.png;
     await img.decode();

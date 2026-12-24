@@ -25,7 +25,7 @@ push only on the user's word.
 7. **Controls** — done (accepted 2026-12-24): the autopilot's knobs and buttons steer (and are taken back), VOR / ILS receiver, pressure, feet or metres, minimums, the gear lever; the callsign first on SETUP (the user, 2026-12-23: configurable).
 8. **Light and weather** — done (accepted 2026-12-24): `js/weather.js`, the radar on the map, the way round storms, clouds and lightning on the panel, rough air, a runway changed with the wind. The user's wishes of 2026-12-24 in it: fuelling to be seen, a longer pause before AUTO NEXT chooses (10 min, a setting) and told, WebGL 2 where WebGPU fails (a telephone).
 9. **Events and logbook** — done (accepted 2026-12-24): `js/events.js`, holds, go-arounds, other airports, faults; `js/logbook.js` and its pages; how often: a setting. The user, 2026-12-24: the very first flight waits the ten minutes too; the way at cruise shorter instead of the time faster; a little natural swaying of the instruments at cruise.
-10. Release: optimisation on both PCs, Wallpaper Engine, README, cover.
+10. **Release** — done (accepted 2026-12-24): no more pauses (below, "What made it stand still"), the save code, README with pictures, cover, tests of steadiness. Left to the user: Wallpaper Engine itself, the RTX 5080, a telephone, publishing.
 11. Sound in a browser.
 
 ## Layout (the sketch the user approved)
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → transfer → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -67,6 +67,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/panel.js` | `PANEL`: `LAYOUT` (`wide`, `tall` under 1.52 : 1), `build` / `clear`, `show(S, D)`: S what the aeroplane does, D what is set; the breakers at the sides |
 | `js/pages.js` | `PAGES.ALL`: the terminal's pages (`show()`, `key(side, i)`): LOG RTE DEPARR LEGS DIR PROG BOOK SETUP |
 | `js/save.js` | `SAVE`: the flight kept every 10 s and on leaving (`flightlevel.flight`), taken up again checked, flown on for the time away (≤ `CFG.maxAway` h) |
+| `js/transfer.js` | `CARRY`: the book and the flight as a code (`FLIGHT1-…`): copied on SETUP, put in by the drawer or the property `savecode` (loaded once) |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
 | `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `CHOSEN` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
@@ -74,7 +75,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=27`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=28`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -84,7 +85,14 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   Measured 2026-12-23 on the UHD 770, low, 1920 × 1080, frames one after another, each waited for: 14.5 ms in the middle,
   18.3 at 95 %; with both layers drawn every frame 28 and 32. (Not yet as frames a second on a visible page, nor on the RTX 5080.)
   With the weather, 2026-12-24, the same way: 14.1 and 24.9; in a storm with heavy rain 13.6 and 24.1; the still layer drawn
-  anew every frame 25.2 and 37.9 (hence the sun's steps on the low preset). With stage 9, the same day: 8.9 and 14.3 at cruise, the way 20 times shorter 9.0 and 14.1 (single frames of 300 – 500 ms were seen, not explained yet).
+  anew every frame 25.2 and 37.9 (hence the sun's steps on the low preset). With stage 9, the same day: 8.9 and 14.3 at cruise, the way 20 times shorter 9.0 and 14.1.
+- **What made it stand still** (2026-12-24; `tests/long.spec.js`): (1) a new PMREM picture for `scene.environment` makes three.js build
+  every material anew, 0.35 s: always the same target (`renderTarget`); (2) a light's `visible` changed does the same, 2 – 3 s: the sun
+  only goes dark (`intensity` 0); (3) shadows drawn for the first time in a flight: drawn once in `warm`; (4) the map's ground on another
+  range, 60 ms and more: the old picture made larger or smaller serves till the new one is done (`ND.under`), the first is drawn on the
+  stand (`ND.ahead`), the coasts are unpacked at the start. A whole flight then had one frame of 28 ms of reckoning, none longer.
+- **Measuring in the app's browser pane**: covered by another window it gets one frame a second, and frames drawn back to back then show a
+  spike of 40 – 90 ms once a second that is the browser's, not ours.
 - **Fingers** (the user, 2026-12-24; a browser only): a pinch or the wheel makes a part larger (`CAM.k / u / v`, a crop of the picture:
   `setViewOffset`), one finger or the mouse on an empty place drags it, two taps on nothing go near and back. A finger presses
   when it is lifted, so that a drag presses nothing. Touch screens get the low preset at pixel ratio 2.
@@ -164,6 +172,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - Pages of BOOK: `DESK.view`.
 
 ## Testing
+- Sheets: after a flight has been stepped on, `VEIL.k = null; lightNow()` (else the light is the start's). The README's pictures: `-g "readme|ev-hold|ev-flameout|book-sums"`
+  → `docs/screens`; the cover: `-g cover` → `review/preview.gif`, copied to `preview.gif`.
 - `tests/webgpu.spec.js` runs on real WebGPU (project `webgpu`, headed under xvfb, hence `--init` in tools/test.ps1: without it
   `xvfb-run` hangs for ever); everything else on WebGL 2.
 - `tools/test.ps1` (Docker, volume `flightlevel-node-modules`, port 8785); sheets: `-c tools/preview.config.js [-g name]` → `review/`.

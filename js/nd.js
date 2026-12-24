@@ -153,23 +153,44 @@ const ND = {
       // (the heights are coloured by how far under the aeroplane they lie)
       deep = b => D.layers.TERR && Math.abs(S.alt - b.alt) > 400 && Math.min(S.alt, b.alt) < 32000;
     if (B && B.key === key && far(B) < this.BASE / 4) {
+      // (chosen and taken back)
+      if (this.job && this.job.key) this.job = null;
       // a new one is drawn beside it, a few milliseconds a frame (`work`), and takes its place when it is done
       if (!this.job && (far(B) > this.STALE || deep(B))) this.job = this.paint(S.alt, key, px, range, D.layers);
       return B;
     }
-    // something else is wanted: at once
-    this.job = this.paint(S.alt, key, px, range, D.layers);
-    while (this.job) this.work(1e9);
-    return this.base;
+    // the first of all: at once
+    if (!B) {
+      this.job = this.paint(S.alt, key, px, range, D.layers);
+      while (this.job) this.work(1e9);
+      return this.base;
+    }
+    // something else is wanted: it is there some frames later; so long what there is serves, made larger or smaller
+    // (`draw`), if it shows this place at all
+    if (!this.job || this.job.key !== key) {
+      this.job = this.paint(S.alt, key, px, range, D.layers);
+      this.job.key = key;
+    }
+    return far(B) * (B.px / px) < this.BASE / 4 && B.px * 5 > px ? B : null;
+  },
+  /* on the ground: what will be wanted first after the take-off, drawn in time (`R`: the rose's radius then) */
+  ahead(S, D, R) {
+    const range = this.RANGES[2];
+    if (this.base || this.job) return;
+    this.job = this.paint(S.alt, [range, D.layers.TERR, D.layers.AWY].join(), R / range, range, D.layers);
   },
   /* on with the drawing for so many milliseconds; true when a new picture has taken its place */
   work(ms) {
     if (!this.job) return false;
+    // (somebody has just chosen another range and waits for it)
+    const hurry = !!this.job.key;
+    if (hurry) ms *= 2.5;
     const t = performance.now();
     do {
       if (this.job.next().done) {
         this.job = null;
         [this.base, this.next] = [this.next, this.base];
+        if (hurry) DESK.ndDirty = true;
         return true;
       }
     } while (performance.now() - t < ms);
@@ -621,13 +642,19 @@ const ND = {
     g.rect(0, plan ? 0 : 74, W, H);
     g.clip();
     if (mode === 'MAP' || plan) {
-      const B = this.under(S, D, px, range),
-        d = NAV.dist(st.lat, st.lon, B.lat, B.lon) * px,
-        a = NAV.bearing(st.lat, st.lon, B.lat, B.lon) * DEG;
+      // (close up on the ground there is nothing under it)
+      const B = close ? null : this.under(S, D, px, range);
+      if (close) this.ahead(S, D, H * 0.72);
       g.save();
       g.translate(cx, cy);
       g.rotate(-up * DEG);
-      if (!close) g.drawImage(B.cv, d * Math.sin(a) - this.BASE / 2, -d * Math.cos(a) - this.BASE / 2);
+      if (B) {
+        // (still that of another range: to this one's scale)
+        const d = NAV.dist(st.lat, st.lon, B.lat, B.lon) * px,
+          a = NAV.bearing(st.lat, st.lon, B.lat, B.lon) * DEG,
+          w = this.BASE * (px / B.px);
+        g.drawImage(B.cv, d * Math.sin(a) - w / 2, -d * Math.cos(a) - w / 2, w, w);
+      }
       if (!close && !plan && D.layers.WXR && S.ra > 0) {
         const X = this.radar(S, px, range);
         g.drawImage(X, -X.width / 2, -X.height / 2);

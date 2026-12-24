@@ -6,6 +6,7 @@ let paused = false,
   ready = false,
   shadersReady = false;
 let renderer, scene, camera;
+let codeGiven = ''; // a save code that came before the page was ready
 let dirty = true; // something on the picture has changed: a frame that would be the same is not drawn
 
 /* ---------- Wallpaper Engine properties ---------- */
@@ -67,6 +68,11 @@ const PROP = {
     // (an hour in the address goes before it)
     if (!URLQ.has('hour')) CFG.hour = { day: 13, evening: 18.35, night: 1 }[v] ?? null;
   },
+  /* another screen's book and flight (js/transfer.js): the listener is called before the page is ready, a code waits */
+  savecode: v => {
+    if (ready) CARRY.offer(v);
+    else codeGiven = v;
+  },
   parallax: v => {
     CFG.parallax = !!v;
   },
@@ -103,7 +109,8 @@ function choose(k, v) {
 window.wallpaperPropertyListener = {
   applyUserProperties(p) {
     const keep = STORE.get('we') || {};
-    for (const k in p) if (p[k] && 'value' in p[k]) keep[k] = { value: p[k].value };
+    // (a save code is loaded once and not kept here as well)
+    for (const k in p) if (p[k] && 'value' in p[k] && k !== 'savecode') keep[k] = { value: p[k].value };
     STORE.set('we', keep);
     applyUserProperties(p);
   },
@@ -166,7 +173,7 @@ function renderFrame() {
   if (DECK.still) {
     DECK.still = false;
     PIPE.stale = true;
-    LIGHT.sun.shadow.needsUpdate = true;
+    LIGHT.sun.shadow.needsUpdate = LIGHT.sun.intensity > 0;
   }
   if (CFG.perf.cache === false) PIPE.stale = true;
   PIPE.rp.render();
@@ -175,6 +182,9 @@ async function warm() {
   await PIPE.still.compileAsync(renderer);
   await PIPE.live.compileAsync(renderer);
   PIPE.stale = true;
+  // (its shadows as well, whether it shines or not: made only when it comes out, they would hold up a frame)
+  LIGHT.sun.shadow.needsUpdate = true;
+  DECK.still = false;
   renderFrame();
 }
 
@@ -830,9 +840,9 @@ function frame(ms) {
   }
   lightning(dt);
   if (CAM.update(dt)) dirty = true;
-  if (LIGHT.sun.visible && T - SHADOW.at > SHADOW.every) {
+  if (LIGHT.sun.intensity > 0 && T - SHADOW.at > SHADOW.every) {
     SHADOW.at = T;
-    LIGHT.sun.shadow.needsUpdate = true;
+    LIGHT.sun.shadow.needsUpdate = LIGHT.sun.intensity > 0;
   }
   const t1 = performance.now();
   if (dirty) {
@@ -941,6 +951,7 @@ async function init() {
     step(0);
     HAND.init();
     SETTINGS.init();
+    if (codeGiven && (await CARRY.offer(codeGiven))) return;
     addEventListener('resize', resize);
     addEventListener('pagehide', () => SAVE.put());
     document.addEventListener('visibilitychange', () => document.hidden && SAVE.put());

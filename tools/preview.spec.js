@@ -4,6 +4,8 @@ const fs = require('fs'),
 const { test } = require('../tests/support/harness');
 const OUT = path.resolve(__dirname, '..', 'review');
 fs.mkdirSync(OUT, { recursive: true });
+const DOCS = path.resolve(__dirname, '..', 'docs', 'screens');
+fs.mkdirSync(DOCS, { recursive: true });
 
 /* `until`: the flight is flown on till this is so; `set`: what is set on the panel then */
 const T = 'from=EGLL&to=LIRF&seed=4&events=usual&',
@@ -17,6 +19,7 @@ const T = 'from=EGLL&to=LIRF&seed=4&events=usual&',
 const SHOTS = [
   {
     name: 'ev-hold',
+    doc: '5-hold',
     query: T + 'hour=16.4&rel=114',
     before: 'FLY.st.fate = [{ k: "HOLDING", x: 0.9, i: 0, sec: 1 }]',
     until: "FLY.st.route.pts[FLY.st.leg].kind === 'lap' && FLY.st.route.pts[FLY.st.leg - 1].kind === 'lap'",
@@ -38,6 +41,7 @@ const SHOTS = [
   },
   {
     name: 'ev-flameout',
+    doc: '6-fault',
     query: T + 'hour=1',
     before: fate('FLAME'),
     until: "FLY.S.bad.includes('FLAME') && FLY.st.bad[0].left < 70",
@@ -52,6 +56,7 @@ const SHOTS = [
   },
   {
     name: 'book-sums',
+    doc: '7-book',
     query: 'from=EGLL&seed=4&events=often&hour=16.4&rel=114',
     before: book,
     set: "DESK.press('fnBOOK')",
@@ -61,6 +66,41 @@ const SHOTS = [
     query: 'from=EGLL&seed=4&events=often&hour=1',
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
+  },
+  /* the README's pictures; `doc`: a shot's copy in docs/screens */
+  {
+    name: 'readme-1-cruise',
+    doc: '1-cruise',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112',
+    before: "WEATHER.mood = 'stormy'",
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.togo < 480",
+    nd: 5,
+    sim: 9,
+  },
+  {
+    name: 'readme-2-night',
+    doc: '2-night',
+    query: 'from=RJTT&to=RKSI&seed=4&hour=1',
+    before: "WEATHER.mood = 'calm'",
+    until: "FLY.st.phase === 'APPROACH' && FLY.S.ra < 1100",
+    nd: 1,
+    sim: 9,
+  },
+  {
+    name: 'readme-3-taxi',
+    doc: '3-taxi',
+    query: 'from=EHAM&to=LFPG&seed=4&hour=13&rel=114',
+    until: "FLY.st.phase === 'TAXI' && FLY.st.t > 60",
+  },
+  {
+    name: 'readme-4-storm',
+    doc: '4-storm',
+    query: 'from=WSSS&to=VTBS&seed=4&hour=17.6&rel=112',
+    before: "WEATHER.mood = 'stormy'",
+    until:
+      "FLY.S.ra > 9000 && FLY.st.route.pts[FLY.st.leg].kind === 'round' && WEATHER.storms(FLY.st.lat, FLY.st.lon, 38, FLY.st.ms).some(s => s.force > 0.6)",
+    nd: 4,
+    sim: 9,
   },
 ];
 for (const s of SHOTS)
@@ -89,10 +129,68 @@ for (const s of SHOTS)
     );
     await wp.sim(s.sim || 2);
     await wp.eval(last => {
+      // (the light of this moment, not of the start)
+      VEIL.k = null;
+      lightNow();
       new Function(last)();
       DECK.still = true;
       __t.render();
       __t.render();
     }, s.last || '');
     await page.screenshot({ path: path.join(OUT, s.name + '.png'), timeout: 60000 });
+    // (the README's own copy)
+    if (s.doc) {
+      await page.evaluate(() => (document.getElementById('gear').hidden = true));
+      await page.screenshot({ path: path.join(DOCS, s.doc + '.jpg'), type: 'jpeg', quality: 86, timeout: 60000 });
+    }
   });
+
+/* the cover (preview.gif): … -g cover */
+test('cover', async ({ wp, page }) => {
+  test.setTimeout(10 * 60 * 1000);
+  const { gif } = require('./gif'),
+    W = 256,
+    N = 28,
+    DT = 0.15;
+  await page.setViewportSize({ width: 2 * W, height: 2 * W });
+  await wp.boot({ query: 'from=LSZH&to=LIRF&seed=4&hour=17.7&rel=112' });
+  await wp.eval(() => {
+    WEATHER.mood = 'calm';
+    const f = () => FLY.st.phase === 'CLIMB' && Math.abs(FLY.S.roll) > 16;
+    for (let i = 0; i < 8000 && !f(); i++) {
+      FLY.step(0.5);
+      LOG.take();
+    }
+    // (the attitude and what stands round it)
+    CAM.k = 2.1;
+    CAM.u = 0.38;
+    CAM.v = 0.33;
+    CAM.crop();
+    VEIL.k = 0;
+    FLY.S.veil = 0;
+    lightNow();
+  });
+  await wp.sim(1);
+  const frames = [];
+  for (let k = 0; k < N; k++) {
+    await wp.sim(DT);
+    const b64 = await wp.eval(W => {
+      __t.render();
+      const c = Object.assign(document.createElement('canvas'), { width: W, height: W }),
+        x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(renderer.domElement, 0, 0, W, W);
+      const d = x.getImageData(0, 0, W, W).data;
+      let s = '';
+      for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192));
+      return btoa(s);
+    }, W);
+    frames.push(new Uint8Array(Buffer.from(b64, 'base64')));
+    if (k === 0) await page.screenshot({ path: path.join(OUT, 'cover.png'), timeout: 60000 });
+  }
+  // (there and back again: no jump where it begins anew)
+  const all = [...frames, ...frames.slice(1, -1).reverse()],
+    out = gif(all, W, W, Math.round(DT * 100));
+  fs.writeFileSync(path.join(OUT, 'preview.gif'), out);
+  console.log('preview.gif', out.length, 'bytes');
+});

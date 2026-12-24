@@ -315,6 +315,7 @@ const PAGES = (() => {
               m: 'NEXT FLIGHT ON',
               l: '<' + { never: 'NEVER', rare: 'SELDOM', usual: 'NOW AND THEN', often: 'OFTEN' }[CFG.often],
             },
+            { label: 'BOOK AND FLIGHT', m: 'FOR ANOTHER SCREEN', l: '<COPY SAVE CODE' },
           ],
           [
             { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
@@ -345,6 +346,11 @@ const PAGES = (() => {
           else if (i === 1) choose('turnround', next(['2', '5', '10', '20', '40', '60'], String(CFG.rest / 60)));
           else if (i === 2) choose('nextspan', next(Object.keys(SPAN), CFG.span));
           else if (i === 3) choose('events', next(Object.keys(EVENTS.OFTEN), CFG.often));
+          else if (i === 4)
+            CARRY.copy().then(ok => {
+              DESK.note = ok ? 'SAVE CODE COPIED' : 'CANNOT COPY HERE';
+              DESK.cduDirty = true;
+            });
         } else if (i === 0) {
           // (what is typed becomes the callsign; nothing typed: how it is done)
           if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');

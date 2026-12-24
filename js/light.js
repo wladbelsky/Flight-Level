@@ -149,8 +149,10 @@ const LIGHT = (() => {
     const low = clamp(el / 25, 0, 1);
     sun.color.set('#ff9a4d').lerp(new THREE.Color('#fff3e0'), Math.sqrt(low));
     sun.intensity = 6.5 * smoothstep(-0.5, 7, el) * (1 - 0.985 * smoothstep(0.05, 0.9, veil));
-    sun.visible = sun.intensity > 0.01 && sun.position.z > 0;
-    sun.shadow.needsUpdate = true;
+    // (behind the panel or down it is dark, never `visible = false`: with a light more or less three.js makes every
+    // material anew, and the picture stands still for a third of a second and longer)
+    if (sun.position.z <= 0) sun.intensity = 0;
+    sun.shadow.needsUpdate = sun.intensity > 0;
 
     skyColor(el, sky);
     // (under or in the clouds the light comes from everywhere, grey)
@@ -174,10 +176,9 @@ const LIGHT = (() => {
       Math.abs(((rel - st.envRel + 540) % 360) - 180) > 8 ||
       Math.abs(veil - st.envVeil) > 0.12
     ) {
-      const was = env;
-      env = pmrem.fromScene(room, 0.012, 1, 1000);
+      // (always into the same picture: with a new one three.js makes every material anew, a third of a second)
+      env = pmrem.fromScene(room, 0.012, 1, 1000, { renderTarget: env, size: CFG.low ? 128 : 256 });
       scene.environment = env.texture;
-      if (was) was.dispose();
       st.envEl = el;
       st.envRel = rel;
       st.envVeil = veil;

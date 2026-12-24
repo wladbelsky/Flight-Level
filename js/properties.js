@@ -272,5 +272,11 @@ const WE_PROPERTIES = {
     "value": "night"
    }
   ]
+ },
+ "savecode": {
+  "order": 90,
+  "text": "Load a save code (terminal: SETUP, COPY)",
+  "type": "textinput",
+  "value": ""
  }
 };
