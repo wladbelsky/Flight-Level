@@ -29,9 +29,9 @@ light radio.
 - `made-by/`: the scripts (paths are of the PC they ran on).
 
 ## Known
-- Checked by a speech recogniser, not by ear. It reads the lines as written, but does not make out "QNH", and writes "niner"
-  as "nine" with every voice and model tried. Listen to these.
-- In `B` some single figures are read less surely than in `A` ("four" as "fort" or "our").
+- Checked by two speech recognisers, not by ear. The second (Whisper) reads both tracks as written, "QNH" and "niner" too.
+- A piece must be cut in a pause: the first ones were cut out of running speech, and the user heard "alpha" and "November" cut
+  off. Now they are spoken between pauses, and a take is kept only if it is quiet at both ends (`made-by/pieces5.py`).
 - Speech must not be slowed down by stretching: the user found it robotic and hoarse. Calm comes from short phrases, real
   pauses, and the calmest good take of several.
-- Time: about 15 minutes for 26 phrases and 64 pieces, three processes at once on an RTX 5080.
+- Time: about 15 minutes for 28 phrases and 64 pieces, three processes at once on an RTX 5080.
