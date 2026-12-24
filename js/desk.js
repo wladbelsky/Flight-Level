@@ -18,7 +18,7 @@ const DESK = {
   ndMode: 2,
   ndRange: 0,
   ndSet: null, // the phase of flight in which one chose the range oneself
-  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: true, TERR: true },
+  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: true, TERR: true, TFC: true },
   on: {}, // the lamps of the autopilot's strip
   navBy: 'crew', // who tunes the receiver: crew | hand
   baroBy: 'crew', // … and sets the altimeter

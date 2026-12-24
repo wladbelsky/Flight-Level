@@ -291,7 +291,7 @@ const PAGES = (() => {
     SETUP: {
       show: () => ({
         title: 'SETUP',
-        n: 3,
+        n: 4,
         rows: [
           [
             { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
@@ -333,11 +333,20 @@ const PAGES = (() => {
             },
             { label: 'MINIMUMS', m: 'KNOB ON RADIO ALT', l: DESK.dh + ' FT' },
           ],
+          [
+            {
+              label: 'OTHER AIRCRAFT',
+              m: 'BUTTON TFC ON THE MAP',
+              l: '<' + { none: 'NONE', map: 'ON THE MAP', all: 'MAP AND RADIO' }[CFG.traffic],
+            },
+          ],
         ][DESK.leaf],
       }),
       key(side, i) {
         const other = x => (x === 'crew' ? 'hand' : 'crew');
-        if (DESK.leaf === 2) {
+        if (DESK.leaf === 3) {
+          if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
+        } else if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
           else if (i === 1) DESK.baroBy = other(DESK.baroBy);
           else if (i === 2) DESK.navBy = other(DESK.navBy);

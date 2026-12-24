@@ -278,5 +278,25 @@ const WE_PROPERTIES = {
   "text": "Load a save code (terminal: SETUP, COPY)",
   "type": "textinput",
   "value": ""
+ },
+ "traffic": {
+  "order": 11,
+  "text": "Other aircraft",
+  "type": "combo",
+  "value": "all",
+  "options": [
+   {
+    "label": "None",
+    "value": "none"
+   },
+   {
+    "label": "On the map",
+    "value": "map"
+   },
+   {
+    "label": "Map and radio",
+    "value": "all"
+   }
+  ]
  }
 };

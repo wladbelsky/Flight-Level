@@ -11,7 +11,7 @@ const ND = {
   /* miles from the aeroplane to the rose; the first is the airfield close up */
   RANGES: [0.8, 10, 20, 40, 80, 160, 320, 640],
   NAMES: ['GND', '10', '20', '40', '80', '160', '320', '640'],
-  LAYERS: ['ARPT', 'STA', 'WPT', 'AWY', 'WXR', 'TERR'],
+  LAYERS: ['ARPT', 'STA', 'WPT', 'AWY', 'WXR', 'TERR', 'TFC'],
   COL: {
     ink: '#e8ecea',
     route: '#ff5ad0',
@@ -63,8 +63,8 @@ const ND = {
       size: 0.21,
     });
     this.LAYERS.forEach((t, i) => {
-      const x = cx + (i - 2.5) * 2.35;
-      KEYS.add('nd' + t, t, x, y + 0.12, z - 0.02, 1.9, 1.1, { size: 0.25, r: 0.12 });
+      const x = cx + (i - 3) * 2.05;
+      KEYS.add('nd' + t, t, x, y + 0.12, z - 0.02, 1.78, 1.1, { size: 0.25, r: 0.12 });
       WINDOW.bar('nd' + t, x, y - 0.84, z);
     });
     for (const a of [-1, 1])
@@ -580,6 +580,60 @@ const ND = {
     this.boxes.push([x, y, w, h]);
     return true;
   },
+  /* The other aeroplanes as TCAS shows them: a diamond, filled when it is within six miles and 1200 feet, an amber disc when nearer
+     still; how much higher or lower in hundreds of feet, an arrow if it climbs or sinks */
+  others(S, at, range, close) {
+    if (range > 160) return;
+    const g = this.g,
+      C = this.COL,
+      far = range * 1.4;
+    for (const t of TFC.list) {
+      if (t.nm > far || (close && t.alt > S.alt + 1500)) continue;
+      const [x, y] = at(t.lat, t.lon);
+      if (x < -20 || x > this.W + 20 || y < 60 || y > this.H + 20) continue;
+      const up = Math.round((t.alt - S.alt) / 100),
+        by = Math.abs(up) < 12 && t.nm < 6,
+        warn = S.ra > 0 && t.nm < 3.4 && Math.abs(up) < 9,
+        r = range > 80 ? 9 : 14;
+      // (in the air: who is ten thousand feet off concerns nobody)
+      if (S.ra > 0 && Math.abs(up) > 99) continue;
+      g.strokeStyle = g.fillStyle = warn ? C.amber : C.ink;
+      g.lineWidth = 3;
+      g.beginPath();
+      if (warn) g.arc(x, y, r, 0, TAU);
+      else {
+        g.moveTo(x, y - r);
+        g.lineTo(x + r * 0.72, y);
+        g.lineTo(x, y + r);
+        g.lineTo(x - r * 0.72, y);
+        g.closePath();
+      }
+      if (by || warn) g.fill();
+      else g.stroke();
+      if (close || range > 80) continue;
+      const col = warn ? C.amber : C.ink;
+      this.text(
+        (up < 0 ? '-' : '+') + String(Math.min(99, Math.abs(up))).padStart(2, '0'),
+        x,
+        up < 0 ? y + r + 22 : y - r - 5,
+        24,
+        col,
+        'center'
+      );
+      if (Math.abs(t.vs) > 500) {
+        const e = t.vs > 0 ? -1 : 1,
+          X = x + r + 7;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(X, y - e * 9);
+        g.lineTo(X, y + e * 9);
+        g.moveTo(X - 5, y + e * 3);
+        g.lineTo(X, y + e * 9);
+        g.lineTo(X + 5, y + e * 3);
+        g.stroke();
+      }
+    }
+  },
   /* `must`: drawn whatever lies there */
   sign(kind, x, y, name, col = null, must = false) {
     const g = this.g,
@@ -786,6 +840,7 @@ const ND = {
         }
         for (const [kind, name, la, lo] of seen.list) this.sign(kind, ...at(la, lo), name);
       }
+      if (D.layers.TFC) this.others(S, at, range, close);
       if (S.nav && S.nav.b && !close) {
         const [x, y] = at(S.nav.b.lat, S.nav.b.lon);
         g.strokeStyle = C.green;

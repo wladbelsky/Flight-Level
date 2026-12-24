@@ -33,7 +33,7 @@ aeroplane — are not chosen):
 
 12. **A flight as a timer** — done (accepted 2026-12-24): so many minutes typed instead of an airport, it lands in that minute. With it a start screen
     like a radar's (the user: seen from near, its middle in the lower right corner; `#splash`, CSS alone: only transforms and opacity move, the page is busy meanwhile).
-13. **Other aeroplanes**: on the map as TCAS shows them, their talk with the controllers in the log.
+13. **Other aeroplanes** — done (accepted 2026-12-24): `js/traffic.js`; on the map as TCAS shows them (button TFC), their talk with the controllers in the log; a setting.
 14. **Breakers that work**: pressed, one springs out and its system is dead; now and then one trips by itself.
 15. **Checklists** gone through by the crew before start, take-off and landing.
 
@@ -43,7 +43,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → desk → pages → save → transfer → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → desk → pages → save → transfer → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -65,6 +65,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/logbook.js` | **pure** `LOGBOOK.create(kept)`: `add(flight)`, `airports()`, `st` (`flightlevel.book`: sums of all flights, the last 300 one by one); `mark(landing)` 0 … 100 |
 | `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
 | `js/chart.js` | `CHART`: `lines(kind, lat, lon, nm, draw)`, `height` / `smooth(lat, lon)` feet; `load()` before the start |
+| `js/traffic.js` | **pure** `TRAFFIC.create()` → `near(lat, lon, ms, o)`: the other aeroplanes there are now, from place and time alone |
 | `js/atc.js` | **pure** `ATC.create({ call, st })`: `hear(event, flight)`, `tick(flight)` → lines { ms, who, text }; stations, frequencies (the airport's own, else always the same made-up one), handovers by place |
 | `js/radio.js` | **pure** `RADIO.read(mhz, course, lat, lon, ft)`: the VOR / DME / ILS heard; `ils(end)`, `best(...)` what a crew would tune |
 | `js/kit.js` | `KIT`: shapes (`plate`, `turn`, `dome`, `lens`), batches (`put`, `flush`), materials `M`, the layers `STILL` / `LIVE`, `soot` (soft shadows drawn once), `LETTER` (the lettering's atlas), `knob`, screws, `U.back` (integral lighting) |
@@ -85,7 +86,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=47`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=49`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -174,6 +175,15 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   Nothing happens on such a flight (`st.fate`). A go-around, another airport end it (`late`, TIMEOFF).
 - Measured, 133 flights of 25 – 60 minutes: half within 21 s, nine of ten within a minute, worst 2 minutes; a tenth refused with "AT LEAST … MINUTES FROM HERE".
 - `lasts` has truer speeds on the way down since: all arrival times gained by it.
+
+## The other aeroplanes (stage 13)
+- `TRAFFIC` like the weather: a function of place and time, nothing kept but the levels of who has been seen (`kept`). Streams along the high airways,
+  thinned to what the region (big airports within 260 nm) and the hour are like; at airports one lands every 4.5 or 15 minutes on the runway
+  in use, one leaves between. Our runway is left to us (`ends[].at`), whoever would come within 2.6 nm and 850 ft of us is not there.
+- `TFC` in js/main.js asks once a second, for the map (`ND.others`) and for the controllers (`ATC.others`: lines `oth`, `otr`, dim). They say what that one is
+  really doing, never into our own talk; `sighted` / `tell`: traffic information for us. Airlines are made up (`LINES`). `CFG.traffic` none | map | all.
+- The voices of the controllers: recorded pieces are being tried on the user's other PC (branch `atc-voice`); the callsign is said by three letters and
+  three figures, any word is possible there.
 
 ## What happens now and then
 - Dice are thrown on the stand (`st.fate`), at most one fault and one trouble on arrival a flight: `usual` about every third

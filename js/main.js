@@ -61,6 +61,10 @@ const PROP = {
   events: v => {
     if (!URLQ.has('events')) CFG.often = v in EVENTS.OFTEN ? v : 'usual';
   },
+  traffic: v => {
+    CFG.traffic = ['none', 'map'].includes(v) ? v : 'all';
+    TFC.at = -9;
+  },
   weather: v => {
     WEATHER.mood = ['calm', 'stormy'].includes(v) ? v : 'climate';
   },
@@ -464,7 +468,8 @@ let FLY = null,
 const LOG = {
   lines: [], // { ms, who, text }, the newest last
   MOST: 400,
-  COLOR: { head: 'c', atc: 'g', us: 'w', crew: 'a', note: 'a' },
+  // (oth, otr: the controller to somebody else, and that one's answer)
+  COLOR: { head: 'c', atc: 'g', us: 'w', crew: 'a', note: 'a', oth: 'd', otr: 'd' },
   cut: null,
   /* the lines as they stand on the screen: [text, colour] */
   wrapped() {
@@ -472,7 +477,8 @@ const LOG = {
     const out = [];
     for (const { ms, who, text } of this.lines) {
       const c = this.COLOR[who] || 'g';
-      let line = who === 'head' || who === 'crew' || who === 'note' ? PAGES.hhmm(ms) : who === 'us' ? ' -' : '';
+      let line =
+        who === 'head' || who === 'crew' || who === 'note' ? PAGES.hhmm(ms) : who === 'us' || who === 'otr' ? ' -' : '';
       for (const w of text.split(' ')) {
         if (line && line.length + 1 + w.length > CDU.COLS) {
           out.push([line, c]);
@@ -506,6 +512,38 @@ const LOG = {
       ATIS.hear(e, FLY);
     }
     for (const l of ATIS.tick(FLY)) this.add(l);
+  },
+};
+/* the other aeroplanes (js/traffic.js), looked for once a second: for the map and for the controllers */
+const TFC = {
+  list: [],
+  at: -9,
+  watch: null,
+  end: { at: -99, ms: 0 },
+  tick() {
+    if (T - this.at < 1 && T >= this.at) return;
+    this.at = T;
+    if (CFG.traffic === 'none') return void (this.list = []);
+    const st = FLY.st,
+      S = FLY.S,
+      r = st.to && st.route,
+      ends = [
+        {
+          icao: r ? r.from : st.at,
+          rwy: r ? r.dep : '',
+          at: ['HOLD', 'LINEUP', 'TAKEOFF'].includes(st.phase) ? st.ms : 0,
+        },
+      ];
+    if (r) {
+      // (when we shall need the runway ourselves)
+      if (S.ra > 0 && st.togo < 90 && Math.abs(T - this.end.at) > 5)
+        this.end = { at: T, ms: FLY.legs().at(-1)?.ms || 0 };
+      const down = ['FLARE', 'ROLLOUT'].includes(st.phase) ? st.ms : S.ra > 0 && st.togo < 90 ? this.end.ms : 0;
+      ends.push({ icao: st.to, rwy: r.arr, at: down });
+    }
+    this.watch = this.watch || TRAFFIC.create();
+    this.list = this.watch.near(st.lat, st.lon, st.ms, { alt: S.alt, air: S.ra > 0, level: r ? r.level : 0, ends });
+    if (CFG.traffic === 'all') ATIS.others(FLY, this.list);
   },
 };
 /* on the stand, before a flight is chosen by itself: how long still, on the terminal's lowest line */
@@ -616,6 +654,7 @@ function follow(dt) {
   FLY.st.span = PAGES.SPAN[CFG.span];
   LOG.take();
   FLY.st.rest = CFG.rest;
+  TFC.tick();
   // (the clock's small window runs down with it)
   if (st.due) {
     DESK.chr = 2;

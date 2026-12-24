@@ -31,6 +31,8 @@ or take the autopilot's knobs in your own hands.
 - **Sound, in a browser only**: the engines by their N1, the air, the wheels on the concrete, the gear, rain, creaks and blows in
   rough air, the keys and the chimes over the hum of real airliners, the heights called out before landing; Wallpaper Engine stays silent. It begins with the first click; its volumes are at the top of the settings, and a
   trial: *Controllers speak*, with the voices your system has.
+- **Other aircraft**: along the airways and into the airports round you, on the map as TCAS shows them and on the radio; all airlines are
+  made up.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
 
 ## Install
@@ -59,6 +61,7 @@ Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a brow
 | Callsign | what the controllers call you |
 | Weather · Light | by the climate, calm or stormy · by the real sun, or always day, evening, night |
 | Rare events on a flight | never, seldom, now and then, often |
+| Other aircraft | none, on the map, or on the radio as well |
 | My autopilot numbers steer for | how long your own numbers are flown untouched |
 | Panel lighting at night, % · The view leans after the pointer · Room for the task bar, pixels · Heights in | the picture |
 | Graphics quality | auto, low (integrated graphics, 30 fps), high |

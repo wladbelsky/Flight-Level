@@ -574,6 +574,122 @@ const ATC = (() => {
       }
     }
     /* what has been said by now */
+    /* ---------- the others on the frequency (js/traffic.js) ---------- */
+    /* Now and then the controller speaks to somebody else, to one who is really there, and says what that one is just doing. `list`:
+       TRAFFIC's; asked once a second. Never into our own talk; seldom high up, often near an airport */
+    function others(f, list) {
+      const t = f.st;
+      if (!st.on || st.q.length || t.ms < st.end + 4000) return;
+      if (list.length && t.ms > (st.seen || 0)) {
+        const near = list.find(q => sighted(t, f.S, q));
+        if (near) {
+          st.seen = t.ms + 420e3;
+          return tell(t, f.S, near);
+        }
+      }
+      if (!(t.ms > (st.chat || 0))) return;
+      const k = /(TOWER|GROUND|APPROACH|DEPARTURE|DELIVERY)$/.exec(st.on),
+        what = k ? k[1] : 'CENTRE',
+        r = n => hash(what + Math.floor(t.ms / 1000) + n) / 4294967296,
+        [least, most] = {
+          TOWER: [30, 70],
+          APPROACH: [30, 75],
+          DEPARTURE: [30, 75],
+          GROUND: [45, 110],
+          DELIVERY: [60, 140],
+        }[what] || [90, 260];
+      // (somebody new on the frequency hears nothing for a moment)
+      if (st.chatOn !== st.on) {
+        st.chatOn = st.on;
+        st.chat = t.ms + 1000 * (12 + 25 * r(1));
+        return;
+      }
+      st.chat = t.ms + 1000 * (least + (most - least) * r(2));
+      const said = exchange(what, t, list, r);
+      if (!said) return;
+      put(t.ms, 'oth', said[0]);
+      if (said[1]) put(t.ms, 'otr', said[1]);
+    }
+    /* → [the controller's words, the answer] or null */
+    function exchange(what, t, list, r) {
+      const here = t.togo !== undefined && t.route && t.togo < t.route.nm / 2 && t.to ? t.to : t.at,
+        a = NAV.find(here),
+        mine = list.filter(q => q.apt === here && !(st.told || []).includes(q.id)),
+        some = L => L[Math.floor(r(3) * L.length)],
+        short = c => c.split(' ').pop(),
+        level = ft => (ft >= 10000 ? `FL ${Math.round(ft / 1000) * 10}` : `${Math.round(ft / 1000) * 1000} FEET`),
+        talk = (q, text, back) => {
+          st.told = [...(st.told || []).slice(-3), q.id];
+          return [`${q.call}, ${text}`, `${back}, ${short(q.call)}`];
+        };
+      if (!a) return null;
+      if (what === 'GROUND' || what === 'DELIVERY') {
+        const L = TRAFFIC.LINES,
+          call = `${L[Math.floor(r(4) * L.length)]} ${100 + Math.floor(r(5) * 899)}`,
+          stand = 1 + Math.floor(r(6) * 28);
+        if (what === 'DELIVERY') {
+          const sq = String(1000 + Math.floor(r(7) * 6777)).replace(/[89]/g, '5');
+          return [`${call}, CLEARED AS FILED, SQUAWK ${sq}`, `SQUAWK ${sq}, ${short(call)}`];
+        }
+        return r(8) < 0.5
+          ? [`${call}, TAXI TO STAND ${stand} VIA A B`, `STAND ${stand} VIA A B, ${short(call)}`]
+          : [`${call}, PUSH AND START APPROVED`, `PUSH AND START, ${short(call)}`];
+      }
+      if (what === 'TOWER') {
+        const q = some(mine.filter(q => (q.kind === 'arr' ? q.left > 0.7 && q.left < 3.6 : q.left > -0.35)));
+        if (!q) return null;
+        if (q.kind === 'dep') return talk(q, `RWY ${q.rwy}, CLEARED FOR TAKE-OFF`, `CLEARED FOR TAKE-OFF ${q.rwy}`);
+        const w = AIR.wind(a.lat, a.lon, a.elev, t.ms);
+        return talk(
+          q,
+          `WIND ${three(NAV.magnetic(w.dir, a.lat, a.lon))} DEGREES ${Math.round(w.kt)} KNOTS, RWY ${q.rwy}, CLEARED TO LAND`,
+          `CLEARED TO LAND ${q.rwy}`
+        );
+      }
+      if (what !== 'CENTRE') {
+        const q = some(mine.filter(q => (q.kind === 'arr' ? q.left > 3.6 : q.left < -0.9)));
+        if (!q) return null;
+        if (q.kind === 'dep') {
+          const to = Math.max(10000, Math.ceil((q.alt + 4000) / 1000) * 1000);
+          return talk(q, `RADAR CONTACT, CLIMB ${level(to)}`, `CLIMB ${level(to)}`);
+        }
+        if (q.left < 6) return talk(q, `CLEARED ILS APPROACH RWY ${q.rwy}`, `CLEARED ILS ${q.rwy}`);
+        const to = Math.max(Math.ceil(a.elev / 1000) * 1000 + 3000, Math.floor((q.alt - 2500) / 1000) * 1000);
+        return q.alt - to > 700
+          ? talk(q, `DESCEND ${level(to)}, ${press(a, AIR.qnh(a.lat, a.lon, t.ms))}`, `DESCEND ${level(to)}`)
+          : talk(q, `REDUCE SPEED 180 KNOTS`, `SPEED 180`);
+      }
+      const q = some(list.filter(q => q.kind === 'over' && q.nm < 80 && !(st.told || []).includes(q.id)));
+      if (!q) return null;
+      const fl = `FL ${Math.round(q.alt / 1000) * 10}`,
+        // a point that really lies before it
+        on = NAV.nearPoints(...NAV.onward(q.lat, q.lon, q.trk, 55), 40).find(([i]) =>
+          /^[A-Z]{5}$/.test(NAV.net.names[i])
+        );
+      return r(9) < 0.45 && on
+        ? talk(q, `DIRECT ${NAV.net.names[on[0]]}`, `DIRECT ${NAV.net.names[on[0]]}`)
+        : r(9) < 0.75
+          ? talk(q, `RADAR CONTACT, MAINTAIN ${fl}`, `MAINTAIN ${fl}`)
+          : talk(q, `REPORT YOUR SPEED`, `MACH ${(0.76 + 0.07 * r(10)).toFixed(2)}`);
+    }
+    /* one we should know of: not far, not at our height, before us */
+    function sighted(t, S, q) {
+      const up = Math.abs(q.alt - S.alt),
+        side = Math.abs(NAV.turn(t.track ?? t.hdg, NAV.bearing(t.lat, t.lon, q.lat, q.lon)));
+      return S.ra > 2500 && q.nm > 2.5 && q.nm < 9 && up > 700 && up < 3200 && side < 100 && !(t.togo < 14);
+    }
+    function tell(t, S, q) {
+      const side = NAV.turn(t.track ?? t.hdg, NAV.bearing(t.lat, t.lon, q.lat, q.lon)),
+        clock = Math.round(((side + 360) % 360) / 30) || 12,
+        way = Math.abs(NAV.turn(t.track ?? t.hdg, q.trk)),
+        up = Math.max(1, Math.round(Math.abs(q.alt - S.alt) / 1000)) * 1000;
+      put(
+        t.ms,
+        'atc',
+        `${call}, TRAFFIC ${clock} O'CLOCK, ${Math.round(q.nm)} MILES, ${way > 135 ? 'OPPOSITE DIRECTION' : way < 45 ? 'SAME DIRECTION' : 'CROSSING'}, ${up} FEET ${q.alt > S.alt ? 'ABOVE' : 'BELOW'}`
+      );
+      put(t.ms, 'us', `${hash(q.id) % 3 ? 'TRAFFIC IN SIGHT' : 'LOOKING OUT'}, ${call.split(' ').pop()}`);
+    }
     function tick(f) {
       watch(f);
       const out = [];
@@ -583,12 +699,13 @@ const ATC = (() => {
     /* the clock was set: nothing waits to be said at an hour that is long off */
     function reset() {
       st.q.length = 0;
-      st.end = st.looked = 0;
+      st.end = st.looked = st.chat = st.seen = 0;
     }
     return {
       st,
       reset,
       hear,
+      others,
       tick,
       set call(c) {
         call = c;

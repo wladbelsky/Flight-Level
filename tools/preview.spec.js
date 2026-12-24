@@ -68,6 +68,27 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* the other aeroplanes: over Europe, on the way in, on the ground */
+  {
+    name: 'tfc-cruise',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112',
+    until: "FLY.st.phase === 'CRUISE' && FLY.st.togo < 520",
+    nd: 4,
+    sim: 70,
+  },
+  {
+    name: 'tfc-approach',
+    query: 'from=LFPG&to=EGLL&seed=4&hour=17.7&rel=112',
+    until: 'FLY.S.ra > 0 && FLY.st.togo < 34 && FLY.st.togo > 5',
+    nd: 2,
+    sim: 45,
+  },
+  {
+    name: 'tfc-ground',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=1',
+    until: "FLY.st.phase === 'TAXI' && FLY.st.t > 100",
+    sim: 60,
+  },
   /* a flight as a timer: typed, just ordered, under way, over */
   {
     name: 'timer-typed',

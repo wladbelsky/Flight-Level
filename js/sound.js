@@ -644,6 +644,10 @@ const SOUND = {
   /* somebody presses the button of a radio: the controller, or we */
   said: -1,
   radio(who) {
+    // (the others are heard as well, fainter)
+    const far = who === 'oth' || who === 'otr' ? 0.4 : 1;
+    if (who === 'oth') who = 'atc';
+    if (who === 'otr') who = 'us';
     if (!this.live || (who !== 'atc' && who !== 'us')) return;
     // (one after another, when several lines come at once)
     const now = this.ctx.currentTime,
@@ -651,9 +655,9 @@ const SOUND = {
     if (at > 3) return;
     this.said = now + at;
     if (who === 'atc') {
-      this.puff({ f: 1900, q: 0.9, at, hold: 0.09, len: 0.05, g: 0.24 });
-      this.puff({ f: 1700, q: 1.2, at: at + 0.3, len: 0.045, g: 0.3 });
-    } else this.puff({ f: 1300, q: 2, at, len: 0.02, g: 0.5 });
+      this.puff({ f: 1900, q: 0.9, at, hold: 0.09, len: 0.05, g: far * 0.24 });
+      this.puff({ f: 1700, q: 1.2, at: at + 0.3, len: 0.045, g: far * 0.3 });
+    } else this.puff({ f: 1300, q: 2, at, len: 0.02, g: far * 0.5 });
   },
   /* ---------- the voice ---------- */
   /* The heights over the ground called out on the way in, by a voice the browser itself has: no recording of a real one is
