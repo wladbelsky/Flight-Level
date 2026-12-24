@@ -46,7 +46,7 @@ Third plan (the user, 2026-12-24, out of nine ideas):
 17. **Lists for when something is wrong** — done (accepted 2026-12-24); with it the next flight queued on RTE (type, the key beside NEXT FLIGHT): `js/trouble.js`: what to look at when a caution comes on; whoever finds the cause before the crew has it in the logbook.
 18. **Music on the ADF** — done (accepted 2026-12-24) (Wallpaper Engine tells the track and the loudness): artist and title in the map's lower right corner, a line in the log, a level needle that
     swings with it; the breaker ADF 1 silences it. The needles trembling with the bass: a setting, off. (Not wanted so far: a spectrum on the map, light that breathes.)
-19. **The technical log**: BOOK → TECH LOG: what broke, on which flight, deferred or mended; mended on demand on the stand; breakdowns can be switched off in the settings.
+19. **The technical log** — done (accepted 2026-12-24): BOOK → TECH LOG: what broke, on which flight, deferred or mended; mended on demand on the stand; breakdowns can be switched off in the settings.
     A paper sticker INOP on what does not work (seen and wanted by the user, 2026-12-24): matt paper by a shader, fibres, a little crumpled, no gleam; the trial that was
     accepted: `data_src/tmp/sticker/sticker.spec.js`. It must be drawn in **both** layers: LIVE hides the hands, STILL takes the glass's gleam away.
 
@@ -56,7 +56,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → breakers → alarm → checks → trouble → music → desk → pages → save → transfer → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → sound → breakers → alarm → checks → trouble → music → techlog → desk → pages → save → transfer → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -97,6 +97,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/checks.js` | `CHECKS` (pure): `LISTS`, `create(over)` → `step(dt, x)`, `hand(list, i, x)`: what happened; `CHECK`: the crew opens the page over the log and closes it |
 | `js/trouble.js` | `TROUBLE`: `LISTS` (what to look at and do when something is wrong), `wrong()`, `step`, `tick(i, by)`; shown on the page CHECK before the usual lists |
 | `js/music.js` | `MUSIC`: what Wallpaper Engine tells of the PC's music: `on`, `level`, `bass`; `step`, `shake(S)` |
+| `js/techlog.js` | `TECH`: the technical log (in `BOOK.st.tech`): `fail(k)`, `placard(k)`, `mend(entry)`, `hear`, `tick`; `PLACARD`: the paper stickers INOP |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
 | `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `OWNER` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
@@ -104,7 +105,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=63`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=64`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -225,6 +226,12 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   `mend`: `FLY.mend(fault)` ends it soon). The crew starts on it after `GRACE` s. Found by a hand before that: SOLVED in the flight's `had` and the book's `solved`.
 - What a hand has pulled (`CB.mine`) is no riddle: the list is there, but it counts for nothing and the crew leaves it to `CB.search`.
 - A breaker that trips is not named in the log, only what is missing. A starter's trips at the push-back (BREAKER with x < 0.25).
+
+## The technical log (stage 19)
+- An instrument that dies (`TECH.GOES`, decided once a flight) goes OPEN → its list (js/trouble.js, `inop:`) → no breaker is out → INOP, a sticker, 2 … 5 flights → replaced on a stand;
+  or mended there on demand (`MEND` s, the aeroplane waits). `CB._dead` holds it as if its breaker were out. Faults and tripped breakers are entries too.
+- A sticker is a mesh of the pool `PLACARD.all`, always there (behind the panel): its shader is compiled at the start. A new place: `spot`.
+- The property `faults` off: no fault, no trip, no dying; what is broken is mended.
 
 ## The music (stage 18)
 - Only Wallpaper Engine tells it (docs.wallpaperengine.io, web/audio); in a browser `MUSIC.track({ artist, title })`, `MUSIC.state({ state: 1 })`, `MUSIC.heard([128 numbers])` by hand.

@@ -23,6 +23,7 @@ const ALARM = {
     if (S.stuck && S.stuck.t > 8) out.stuck = 'caut';
     if (runs && FLY.st.fuel < 2600) out.low = 'caut';
     for (const id of CB.out) if (CB.matters(id)) out['cb:' + id] = 'caut';
+    for (const q of TECH.bad) if (q.s === 'OPEN') out['inop:' + q.k] = 'caut';
     return out;
   },
   step(S, dt) {

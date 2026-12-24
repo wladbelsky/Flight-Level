@@ -24,6 +24,8 @@ const EVENTS = (() => {
       ['ILL', 0.012], // somebody aboard needs a doctor: to the nearest airport
       ['BREAKER', 0.06], // a circuit breaker trips (js/breakers.js says which)
     ];
+  /* what a breakdown is (js/techlog.js: they can be switched off) */
+  const BREAKS = ['DOORS', 'HOT', 'FLAME', 'HYD', 'AP', 'FLAPS', 'BREAKER', 'GEAR'];
   /* a fault: said when it comes, when it is over; its lamp; how long, s (none: to the end of the flight) */
   const WORDS = {
     DOORS: ['DOOR LIGHT ON, PRESSURE NORMAL', 'DOOR LIGHT OUT, IT WAS THE SENSOR', 'doors', [120, 260]],
@@ -78,5 +80,5 @@ const EVENTS = (() => {
   /* how high over the runway its lights come into sight in this weather, ft */
   const sight = w => (w.fog > 0.3 ? Math.max(60, 700 - 900 * (w.fog - 0.3)) : 9999);
 
-  return { OFTEN, ARRIVAL, FAULT, SHORT, plan, words, lamp, sight };
+  return { OFTEN, BREAKS, ARRIVAL, FAULT, SHORT, plan, words, lamp, sight };
 })();

@@ -84,6 +84,20 @@ const SHOTS = [
     set: 'for (let i = 0; i < 250; i++) { MUSIC.heard(new Array(128).fill(i % 20 < 9 ? 0.5 : 0.3)); step(0.033); } DESK.ndDirty = true',
     sim: 0.1,
   },
+  /* the technical log and its stickers */
+  ...[
+    ['tech-day', 15.6, 1920, 1080],
+    ['tech-night', 1, 1920, 1080],
+    ['tech-tall', 15.6, 1600, 1200],
+  ].map(([name, hour, w, h]) => ({
+    name,
+    w,
+    h,
+    query: `from=UAAA&seed=4&hour=${hour}&rel=112&events=never`,
+    set: `TECH.write('ENGINE 2 EGT HIGH', { f: 'HOT' }); TECH.done(TECH.st.list[0], 'BY YOU'); TECH.write('MAP DISPLAY BREAKER', { f: 'BREAKER' }); TECH.done(TECH.st.list[1], 'NORMAL AGAIN');
+      for (const k of ['clock', 'turn', 'wxr']) { TECH.fail(k); TECH.placard(k); } TECH.mend(TECH.bad[2]); Object.assign(DESK, { page: 'BOOK', view: 'tech', leaf: 0, cduDirty: true })`,
+    sim: 1.5,
+  })),
   /* something is wrong: the list for it */
   {
     name: 'trouble-map',

@@ -223,7 +223,8 @@ const CB = {
   },
   clock: () => (FLY ? FLY.st.ms / 1000 : 0),
   changed() {
-    this._dead = new Set([...this.out].flatMap(id => this.does(id)));
+    // (and what has died for good: js/techlog.js)
+    this._dead = new Set([...[...this.out].flatMap(id => this.does(id)), ...TECH.bad.map(q => q.k)]);
     this.cuts = Object.keys(this.CUTS).filter(k => this.CUTS[k].some(g => g.every(id => this.out.has(id))));
     if (FLY) FLY.st.cut = this.cuts;
     // (hours are flown before there is a panel: js/save.js)
@@ -342,6 +343,7 @@ const CB = {
   },
   /* one springs out by itself: which, by the dice */
   trip(x) {
+    if (!CFG.faults) return '';
     const id =
       FLY.st.phase === 'PUSH'
         ? 'ENGINES|START ' + (x < 0.125 ? 1 : 2)

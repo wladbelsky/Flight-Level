@@ -62,6 +62,9 @@ const PROP = {
   events: v => {
     if (!URLQ.has('events')) CFG.often = v in EVENTS.OFTEN ? v : 'usual';
   },
+  faults: v => {
+    CFG.faults = v !== false;
+  },
   checks: v => {
     CFG.checks = ['log', 'none'].includes(v) ? v : 'screen';
   },
@@ -433,6 +436,10 @@ const HAND = {
   },
   press(id) {
     if (id.startsWith('cb:')) return CB.push(id.slice(3));
+    if (id.startsWith('paper:')) {
+      DESK.touched = T;
+      return Object.assign(DESK, { page: 'BOOK', view: 'tech', leaf: 0, pend: null, note: '', cduDirty: true });
+    }
     if (id === 'mwarn' || id === 'mcaut') {
       SOUND.key();
       return ALARM.press(id);
@@ -548,8 +555,10 @@ const LOG = {
       if (e.k === 'MINIMUMS') SOUND.minimums();
       if (e.k === 'TIMEUP') SOUND.ring();
       if (e.k === 'FAULT' || e.k === 'FIXED') CB.hear(e);
+      TECH.hear(e);
       ATIS.hear(e, FLY);
     }
+    TECH.tick();
     for (const l of ATIS.tick(FLY)) this.add(l);
   },
 };

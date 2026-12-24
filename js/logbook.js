@@ -4,7 +4,8 @@
    an empty one. The flights themselves are the last MOST; the sums are of all. */
 
 const LOGBOOK = (() => {
-  const MOST = 300;
+  const MOST = 300,
+    TECH = 60; // entries of the technical log (js/techlog.js)
   const hold = (x, a, b) => (x < a ? a : x > b ? b : x);
   /* a landing, 0 … 100: how softly, how near the place to touch down on (some 450 m in), how near the middle */
   function mark({ fpm, u, off }) {
@@ -32,6 +33,7 @@ const LOGBOOK = (() => {
       ap: {},
       best: null,
       list: [],
+      tech: { n: 0, trip: -1, at: 0, list: [] },
     });
   const code = s => typeof s === 'string' && /^[A-Z0-9]{3,4}$/.test(s),
     right = f =>
@@ -47,6 +49,30 @@ const LOGBOOK = (() => {
     for (const k in o.ap || {}) if (code(k) && Number.isFinite(o.ap[k]) && o.ap[k] >= 0) st.ap[k] = o.ap[k];
     if (Array.isArray(o.list)) st.list = o.list.filter(right).slice(-MOST);
     if (right(o.best)) st.best = o.best;
+    const t = o.tech;
+    if (t && typeof t === 'object' && Array.isArray(t.list)) {
+      for (const k of ['n', 'trip', 'at']) if (Number.isFinite(t[k])) st.tech[k] = t[k];
+      const word = s => typeof s === 'string' && /^[A-Z0-9 /&,.#-]{1,40}$/.test(s),
+        key = s => s === undefined || (typeof s === 'string' && /^\w{1,12}$/.test(s)),
+        num = x => x === undefined || Number.isFinite(x);
+      if (key(t.next)) st.tech.next = t.next;
+      st.tech.list = t.list
+        .filter(
+          q =>
+            q &&
+            Number.isFinite(q.no) &&
+            Number.isFinite(q.ms) &&
+            word(q.t) &&
+            word(q.way) &&
+            ['OPEN', 'INOP', 'DONE'].includes(q.s) &&
+            key(q.k) &&
+            key(q.f) &&
+            num(q.left) &&
+            num(q.by) &&
+            (q.end === undefined || word(q.end))
+        )
+        .slice(-TECH);
+    }
     return st;
   }
 
@@ -117,5 +143,5 @@ const LOGBOOK = (() => {
     const airports = () => Object.entries(st.ap).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
     return { st, add, known, past, mean, airports };
   }
-  return { create, mark, word, MOST };
+  return { create, mark, word, MOST, TECH };
 })();

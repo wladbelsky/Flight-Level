@@ -351,5 +351,12 @@ const WE_PROPERTIES = {
   "text": "Override panel settings",
   "type": "bool",
   "value": false
+ },
+ "faults": {
+  "order": 17,
+  "text": "Things break",
+  "type": "bool",
+  "value": true,
+  "condition": "here.value == true"
  }
 };

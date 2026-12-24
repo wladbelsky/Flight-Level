@@ -329,6 +329,32 @@ const PAGES = (() => {
             }),
           };
         }
+        if (v === 'tech') {
+          const L = TECH.rows,
+            here = FLY.st.phase === 'PARK';
+          return {
+            title: 'TECHNICAL LOG',
+            n: leaves(L),
+            rows: L.length
+              ? part(L).map(q => {
+                  const on = q.s !== 'DONE',
+                    left = q.by ? Math.max(1, Math.ceil((q.by - FLY.st.ms) / 60e3)) : 0;
+                  return {
+                    label: `${TECH.no(q)}  ${day(q.ms)}  ${q.way}`,
+                    m: !on
+                      ? q.end || 'DONE'
+                      : q.s === 'INOP' && !q.by
+                        ? `${q.left} FLIGHT${q.left > 1 ? 'S' : ''} MORE`
+                        : '',
+                    l: (on && q.k ? '<' : ' ') + q.t,
+                    r: q.by ? left + ' MIN' : on ? (q.k && here ? 'MEND>' : q.s) : '',
+                    c: on ? 'a' : 'd',
+                    d: on ? (q.by ? 'w' : 'a') : 'd',
+                  };
+                })
+              : [{ label: '', l: 'NOTHING HAS BROKEN YET', c: 'd' }],
+          };
+        }
         const f = v !== '' && B.list[v];
         if (f)
           return {
@@ -370,6 +396,13 @@ const PAGES = (() => {
                   r: String(Math.round(BOOK.mean())),
                 }
               : { label: '', l: B.n ? 'NO LANDING MARKED YET' : 'NO LANDINGS YET', c: 'd' },
+            {
+              label: 'TECHNICAL LOG',
+              m: 'DOES NOT WORK',
+              l: '<' + B.tech.n + (B.tech.n === 1 ? ' ENTRY' : ' ENTRIES'),
+              r: String(TECH.bad.length || 'NOTHING'),
+              d: TECH.bad.length ? 'a' : 'g',
+            },
             { label: 'FAULTS FOUND', m: 'BEFORE THE CREW DID', l: String(B.solved) },
           ].slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF),
         };
@@ -384,7 +417,11 @@ const PAGES = (() => {
         if (v === 'flights') {
           const k = L.length - 1 - (DESK.leaf * LEAF + i);
           if (k >= 0) open(k);
-        } else if (v === '' && !DESK.leaf) {
+        } else if (v === 'tech') {
+          DESK.note = TECH.mend(TECH.rows[DESK.leaf * LEAF + i]);
+        } else if (v === '' && DESK.leaf) {
+          if (i === 0) open('tech');
+        } else if (v === '') {
           if (i === 0 && L.length) open('flights');
           else if (i === 1) open('airports');
           else if (i === 4 && BOOK.st.best) {
@@ -397,12 +434,7 @@ const PAGES = (() => {
     },
     SETUP: {
       /* which rows of each leaf Wallpaper Engine has as well: locked if it sets them (js/main.js `OWNER`) */
-      BOTH: [
-        [0, 1, 2, 3, 4],
-        [0, 1, 2, 3],
-        [0, 3],
-        [0, 2, 3, 4],
-      ],
+      BOTH: [[0, 1, 2, 3, 4], [0, 1, 2, 3], [0, 3], [0, 2, 3, 4], [0]],
       locked(i) {
         return OWNER.locked && this.BOTH[DESK.leaf].includes(i);
       },
@@ -414,7 +446,7 @@ const PAGES = (() => {
       },
       rows: () => ({
         title: 'SETUP',
-        n: 4,
+        n: 5,
         rows: [
           [
             { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
@@ -478,13 +510,25 @@ const PAGES = (() => {
             { label: 'MUSIC ON THE ADF', m: 'WALLPAPER ENGINE ONLY', l: '<' + (CFG.music ? 'ON' : 'OFF') },
             { label: 'NEEDLES TREMBLE TO IT', l: '<' + (CFG.bass ? 'ON' : 'OFF') },
           ],
+          [
+            {
+              label: 'BREAKDOWNS',
+              m: 'TECHNICAL LOG',
+              l: '<' + (CFG.faults ? 'ON' : 'OFF'),
+              r: 'SEE>',
+            },
+          ],
         ][DESK.leaf],
       }),
       key(side, i) {
         const other = x => (x === 'crew' ? 'hand' : 'crew');
+        if (DESK.leaf === 4 && i === 0 && side === 'R')
+          return void Object.assign(DESK, { page: 'BOOK', view: 'tech', leaf: 0 });
         if (this.locked(i) && !(DESK.leaf === 3 && i === 2 && side === 'R'))
           return void (DESK.note = 'SET IN WALLPAPER ENGINE');
-        if (DESK.leaf === 3) {
+        if (DESK.leaf === 4) {
+          if (i === 0) choose('faults', !CFG.faults);
+        } else if (DESK.leaf === 3) {
           if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
           else if (i === 1) Object.assign(DESK, { page: 'CB', leaf: 0, view: '' });
           else if (i === 2 && side === 'R') Object.assign(DESK, { page: 'CHECK', leaf: 0 });
@@ -560,5 +604,5 @@ const PAGES = (() => {
   function light() {
     return { 13: 'day', 18.35: 'evening', 1: 'night' }[CFG.hour] || 'sun';
   }
-  return { ALL, SPAN, LEAF, hhmm };
+  return { ALL, SPAN, LEAF, hhmm, day };
 })();

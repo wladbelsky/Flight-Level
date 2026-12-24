@@ -159,7 +159,7 @@ const DESK = {
         // (the log is read backwards: its first leaf is the newest)
         const n = PAGES.ALL[this.page].show().n,
           on = (fn[1] === 'NEXT') !== (this.page === 'LOG') ? 1 : -1;
-        if (this.page === 'CB' && this.view && on < 0 && !this.leaf) this.view = '';
+        if ((this.page === 'CB' || this.view === 'tech') && this.view && on < 0 && !this.leaf) this.view = '';
         else this.leaf = clamp(this.leaf + on, 0, n - 1);
       } else {
         this.page = fn[1];

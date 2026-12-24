@@ -108,6 +108,10 @@ const TROUBLE = {
     for (const i of [0, 1]) if (cut('fuel' + i) && S.ra > 0) out.push(['fuel' + i, own('fuel' + i), () => L.fuel(i)]);
     if ((cut('hydA') || cut('hydB')) && S.ra > 0) out.push(['hyd', own('hydA', 'hydB'), L.hyd]);
     if (cut('pitot') && S.ra > 0) out.push(['pitot', own('pitot'), L.pitot]);
+    // (dead, and no breaker of its is out: the list tells so)
+    for (const q of TECH.bad)
+      if (q.s === 'OPEN')
+        out.push(['inop:' + q.k, false, () => this.dead(CB.all.find(b => CB.does(b.id)[0] === q.k).id)]);
     for (const id of CB.out) {
       const d = CB.does(id);
       // (without the terminal there is no list to show)
@@ -176,6 +180,7 @@ const TROUBLE = {
     // (all done, and it is as it was: nothing more can be)
     if (n.steps.every((_, j) => n.done[j]) && !n.by) {
       this.say(`${n.title}: LIST COMPLETE`);
+      if (n.key.startsWith('inop:')) TECH.placard(n.key.slice(5));
       this.over.add(n.key);
       this.end();
     }

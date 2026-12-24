@@ -320,6 +320,7 @@ const PANEL = (() => {
       s = KIT.rrect(190, top - bottom, 0.1, 0, (top + bottom) / 2);
     for (const [x, y] of L.screws) KIT.screw(x, y, 0, 1.15);
     BREAKERS.build(DECK.root, F);
+    PLACARD.build(DECK.root);
     KIT.put('panel', KIT.plate(s, DECK.holes, 0.3, 0.05, 40), 0, 0, 0);
     KIT.put('hollow', new THREE.PlaneGeometry(190, 80), 0, -8, -9);
     KEYS.build(DECK.root);

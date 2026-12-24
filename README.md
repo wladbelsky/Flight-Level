@@ -37,6 +37,8 @@ or take the autopilot's knobs in your own hands.
   you have set wrong.
 - **Something is wrong?** Press `MASTER CAUTION` and the terminal shows what to look at. Find the cause before the crew does, and the logbook
   remembers it.
+- **A technical log**: what breaks is written down; an instrument that has died gets a paper sticker, *INOP*, and flies like that till it is mended,
+  or till you call a mechanic on the stand. Breakdowns can be switched off.
 - **Your music on the ADF**, as crews once listened to broadcast stations: artist and title in the map's corner, a needle that swings with it.
   In Wallpaper Engine only.
 - **171 circuit breakers**: pull one and its instrument dies, or the engine does not start, or the cabin loses its air and down you go. As on a
@@ -75,6 +77,7 @@ its own window instead, and `SETUP` only shows them. Graphics, night light and t
 | Rare events on a flight | never, rarely, now and then, often |
 | Other aircraft | none, on the map, or on the radio as well |
 | Checklists | on the screen, in the log only, or none |
+| Things break | off: nothing ever does |
 | My autopilot numbers steer for | how long your own numbers are flown untouched |
 | Panel lighting at night, % · The view leans after the pointer · Room for the task bar, pixels · Heights in | the picture |
 | Graphics quality | auto, low (integrated graphics, 30 fps), high |
