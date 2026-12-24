@@ -690,6 +690,8 @@ const ATC = (() => {
       );
       put(t.ms, 'us', `${hash(q.id) % 3 ? 'TRAFFIC IN SIGHT' : 'LOOKING OUT'}, ${call.split(' ').pop()}`);
     }
+    /* something to be asked of us, now */
+    const remark = (ms, text, back) => talk(ms, '', '', text, back, 0);
     function tick(f) {
       watch(f);
       const out = [];
@@ -706,6 +708,7 @@ const ATC = (() => {
       reset,
       hear,
       others,
+      remark,
       tick,
       set call(c) {
         call = c;

@@ -106,7 +106,7 @@ const PANEL = (() => {
       RADIO:
         'VHF 1 5|VHF 2 5|HF 1 15|HF 2 15|VOR 1 2|VOR 2 2|DME 1 1|DME 2 1|ADF 1 1|ADF 2 1|XPDR 1 3|XPDR 2 3|SELCAL 1|INTERCOM 2|AUDIO CAPT 1|AUDIO F/O 1|VOICE REC 1|MARKER BCN 1',
       INSTRUMENTS:
-        'ADI CAPT 2|ADI F/O 2|HSI CAPT 2|HSI F/O 2|COMPASS 1 1|COMPASS 2 1|AIR DATA 1 3|AIR DATA 2 3|ALTIM CAPT 1|ALTIM F/O 1|RADIO ALT 2|VERT SPEED 1|TURN & SLIP 1|CLOCK 1|MAP DISPLAY 7½|FLIGHT REC 3',
+        'ADI CAPT 2|ADI F/O 2|HSI CAPT 2|HSI F/O 2|COMPASS 1 1|COMPASS 2 1|AIR DATA 1 3|AIR DATA 2 3|ALTIM CAPT 1|ALTIM F/O 1|RADIO ALT 2|VERT SPEED 1|TURN & SLIP 1|CLOCK 1|MAP DISPLAY 7½|FLIGHT REC 3|WX RADAR 5|TCAS 3',
       AUTOPILOT:
         'A/P CMD A 5|A/P CMD B 5|A/P SERVO 3|FLT DIR 1 2|FLT DIR 2 2|AUTO THROTTLE 5|YAW DAMP 3|MACH TRIM 2|STAB TRIM 7½|ILS 1 2|ILS 2 2|TERMINAL 5|KEYBOARD 1|MODE PANEL 3',
       ENGINES:
@@ -158,7 +158,7 @@ const PANEL = (() => {
               const [, what, amps] = /^(.*) (\S+)$/.exec(t),
                 x = left + 1.18 + (i % 5) * 2.35,
                 y = top - 1.35 - Math.floor(i / 5) * 2.75;
-              list.push([x, y, amps]);
+              list.push([x, y, amps, name + '|' + what]);
               // (two lines where it is long: the break nearest the middle)
               const cut = [...what.matchAll(/ /g)]
                 .map(m => m.index)
@@ -169,8 +169,9 @@ const PANEL = (() => {
       list.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]));
       const m = (this.mesh = new THREE.InstancedMesh(cap, KIT.M.black, list.length)),
         M = new THREE.Matrix4();
-      list.forEach(([x, y, amps], i) => {
+      list.forEach(([x, y, amps, id], i) => {
         m.setMatrixAt(i, M.makeTranslation(x, y, 0));
+        DECK.hits.push({ id: 'cb:' + id, kind: 'cb', x, y, z: 0.5, r: 0.6, it: null });
         KIT.sootDisc(x, y, 0.5, 0.2, 0.9);
         KIT.LETTER.print(amps, x, y, 0.68, 0.24);
       });
@@ -187,6 +188,35 @@ const PANEL = (() => {
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
       root.add(KIT.layer(m, KIT.STILL));
+      // the white collar that is seen of one that has sprung out (seen straight on it must stand out beside the cap)
+      const ring = KIT.turn(
+        [
+          [0.53, 0],
+          [0.53, 0.06],
+          [0.34, 0.08],
+          [0.34, 0.36],
+          [0, 0.36],
+        ],
+        16
+      );
+      this.rings = new THREE.InstancedMesh(ring, KIT.M.white, list.length);
+      this.rings.frustumCulled = false;
+      root.add(KIT.layer(this.rings, KIT.STILL));
+      this.place();
+    },
+    /* those that are out stand out (js/breakers.js) */
+    place() {
+      if (!this.mesh) return;
+      const M = new THREE.Matrix4();
+      let n = 0;
+      this.list.forEach(([x, y, , id], i) => {
+        const out = CB.out.has(id);
+        this.mesh.setMatrixAt(i, M.makeTranslation(x, y, out ? 0.34 : 0));
+        if (out) this.rings.setMatrixAt(n++, M.makeTranslation(x, y, 0.06));
+      });
+      this.mesh.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = true;
+      this.rings.count = n;
+      this.rings.visible = n > 0;
     },
     /* only those that come into sight are drawn */
     fit(half) {
@@ -302,9 +332,11 @@ const PANEL = (() => {
     if (I.clock) I.clock.set({ utc: S.utc, chrono: D.chrono });
     if (I.flaps) I.flaps.set(S);
     I.eng.forEach((e, i) => e.set((i < 2 ? S.n1 : S.egt)[i % 2]));
-    I.fuel.forEach((f, i) => f(i < 2 ? (S.ff[i] / 1000).toFixed(2) : Math.round(S.fuel / 10) * 10));
+    I.fuel.forEach((f, i) =>
+      f(CB.dead(['ff0', 'ff1', 'qty'][i]) ? '' : i < 2 ? (S.ff[i] / 1000).toFixed(2) : Math.round(S.fuel / 10) * 10)
+    );
     I.gear.set(S);
-    if (I.nav) I.nav(D.nav.toFixed(2));
+    if (I.nav) I.nav(CB.dead('vor') ? '' : D.nav.toFixed(2));
     MCP.show(D);
     ND.work(3);
     // (the map is drawn a few times a second, or at once when something is chosen on it)

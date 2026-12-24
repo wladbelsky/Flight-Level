@@ -68,6 +68,21 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* breakers out: beside the panel, and on the terminal's page */
+  {
+    name: 'cb-wide',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600',
+    w: 2560,
+    h: 1080,
+    set: "for (const id of ['INSTRUMENTS|ADI CAPT', 'INSTRUMENTS|MAP DISPLAY', 'ENGINES|N1 IND', 'FUEL|QTY IND']) HAND.press('cb:' + id)",
+    sim: 4,
+  },
+  {
+    name: 'cb-page',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=1&ahead=2600',
+    set: "for (const id of ['INSTRUMENTS|AIR DATA 1', 'INSTRUMENTS|CLOCK']) HAND.press('cb:' + id); Object.assign(DESK, { page: 'CB', view: 'INSTRUMENTS', leaf: 1 })",
+    sim: 4,
+  },
   /* the other aeroplanes: over Europe, on the way in, on the ground */
   {
     name: 'tfc-cruise',

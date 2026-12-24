@@ -664,6 +664,12 @@ const ND = {
     if (free) this.text(name, x + 17, y + 22, 25, col || g.strokeStyle);
   },
   draw(S, D) {
+    if (CB.dead('map')) {
+      this.g.fillStyle = '#010202';
+      this.g.fillRect(0, 0, this.W, this.H);
+      this.tex.needsUpdate = true;
+      return;
+    }
     const g = this.g,
       { W, H, COL: C } = this,
       mode = this.MODES[D.ndMode],
@@ -709,7 +715,7 @@ const ND = {
           w = this.BASE * (px / B.px);
         g.drawImage(B.cv, d * Math.sin(a) - w / 2, -d * Math.cos(a) - w / 2, w, w);
       }
-      if (!close && !plan && D.layers.WXR && S.ra > 0) {
+      if (!close && !plan && D.layers.WXR && S.ra > 0 && !CB.dead('wxr')) {
         const X = this.radar(S, px, range);
         g.drawImage(X, -X.width / 2, -X.height / 2);
       }
@@ -840,7 +846,7 @@ const ND = {
         }
         for (const [kind, name, la, lo] of seen.list) this.sign(kind, ...at(la, lo), name);
       }
-      if (D.layers.TFC) this.others(S, at, range, close);
+      if (D.layers.TFC && !CB.dead('tfc')) this.others(S, at, range, close);
       if (S.nav && S.nav.b && !close) {
         const [x, y] = at(S.nav.b.lat, S.nav.b.lon);
         g.strokeStyle = C.green;

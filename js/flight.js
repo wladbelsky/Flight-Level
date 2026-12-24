@@ -955,7 +955,7 @@ const FLIGHT = (() => {
       if (i >= 0) st.fate.splice(i, 1);
       st.bad.push({ k: f.k, left: f.sec, i: f.i });
       st.had.push(f.k);
-      say('FAULT', { what: f.k, i: f.i });
+      say('FAULT', { what: f.k, i: f.i, x: f.x });
     }
     /* has the time of any of it come? (every few seconds in the air) */
     function luck() {
@@ -969,7 +969,7 @@ const FLIGHT = (() => {
         const out = () => st.fate.splice(st.fate.indexOf(f), 1);
         if (f.k === 'DOORS' && st.phase === 'CLIMB' && up > 2500 + 6000 * f.x) strike(f);
         else if (f.k === 'HOT' && ['CLIMB', 'CRUISE'].includes(st.phase) && up > 9000 + 9000 * f.x) strike(f);
-        else if (['FLAME', 'AP', 'HYD'].includes(f.k) && now(f)) strike(f);
+        else if (['FLAME', 'AP', 'HYD', 'BREAKER'].includes(f.k) && now(f)) strike(f);
         else if (f.k === 'ILL' && now(f)) {
           out();
           const near = others(st.lat, st.lon, 300)[0];

@@ -184,6 +184,43 @@ const PAGES = (() => {
         };
       },
     },
+    /* the circuit breakers (js/breakers.js): the systems, those with one out first; a key opens one, a key beside a breaker pulls it or
+       puts it in; from a system PREV on its first leaf goes back to the list */
+    CB: {
+      systems() {
+        const n = s => CB.all.filter(b => b.sys === s && CB.out.has(b.id)).length;
+        return Object.keys(PANEL.BREAKERS.SYSTEMS)
+          .map(s => [s, n(s)])
+          .sort((a, b) => b[1] - a[1]);
+      },
+      show() {
+        const v = DESK.view,
+          L = v ? CB.all.filter(b => b.sys === v) : this.systems();
+        return {
+          title: v || 'CIRCUIT BREAKERS',
+          n: Math.ceil(L.length / LEAF),
+          rows: L.slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF).map(b =>
+            v
+              ? {
+                  label: b.amps + ' A',
+                  m: CB.tells(b.id),
+                  l: '<' + b.name,
+                  r: CB.out.has(b.id) ? 'OUT' : 'IN',
+                  c: CB.out.has(b.id) ? 'a' : 'g',
+                  d: CB.out.has(b.id) ? 'a' : 'd',
+                }
+              : { label: '', l: '<' + b[0], r: b[1] ? b[1] + ' OUT' : '', d: 'a' }
+          ),
+        };
+      },
+      key(side, i) {
+        const v = DESK.view,
+          b = (v ? CB.all.filter(b => b.sys === v) : this.systems())[DESK.leaf * LEAF + i];
+        if (!b) return;
+        if (v) CB.push(b.id);
+        else Object.assign(DESK, { view: b[0], leaf: 0 });
+      },
+    },
     /* the logbook: the sums; a key beside FLIGHTS or AIRPORTS opens the list, one beside a flight that flight */
     BOOK: {
       show() {
@@ -339,6 +376,13 @@ const PAGES = (() => {
               m: 'BUTTON TFC ON THE MAP',
               l: '<' + { none: 'NONE', map: 'ON THE MAP', all: 'MAP AND RADIO' }[CFG.traffic],
             },
+            {
+              label: 'CIRCUIT BREAKERS',
+              m: 'BESIDE THE PANEL TOO',
+              l: '<LIST',
+              r: CB.out.size ? CB.out.size + ' OUT' : 'ALL IN',
+              d: CB.out.size ? 'a' : 'd',
+            },
           ],
         ][DESK.leaf],
       }),
@@ -346,6 +390,7 @@ const PAGES = (() => {
         const other = x => (x === 'crew' ? 'hand' : 'crew');
         if (DESK.leaf === 3) {
           if (i === 0) choose('traffic', next(['none', 'map', 'all'], CFG.traffic));
+          else if (i === 1) Object.assign(DESK, { page: 'CB', leaf: 0, view: '' });
         } else if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
           else if (i === 1) DESK.baroBy = other(DESK.baroBy);

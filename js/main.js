@@ -405,6 +405,7 @@ const HAND = {
     } else this.press(hit.id);
   },
   press(id) {
+    if (id.startsWith('cb:')) return CB.push(id.slice(3));
     // (the gear lever sounds as it moves: js/sound.js)
     if (id !== 'gear') SOUND.key();
     DESK.press(id);
@@ -491,8 +492,10 @@ const LOG = {
     return (this.cut = out);
   },
   add(l) {
+    // (the set is dead: neither they nor we are heard)
+    if (CB.dead('vhf') && ['atc', 'us', 'oth', 'otr', 'head'].includes(l.who)) return;
     this.lines.push(l);
-    if (!SOUND.talk(l.who, l.text, ATIS && ATIS.st.on)) SOUND.radio(l.who);
+    if (!CB.dead('audio') && !SOUND.talk(l.who, l.text, ATIS && ATIS.st.on)) SOUND.radio(l.who);
     if (this.lines.length > this.MOST) this.lines.splice(0, 50);
     this.cut = null;
     if (DESK.page === 'LOG') DESK.cduDirty = true;
@@ -509,6 +512,7 @@ const LOG = {
       }
       if (e.k === 'MINIMUMS') SOUND.minimums();
       if (e.k === 'TIMEUP') SOUND.ring();
+      if (e.k === 'FAULT' || e.k === 'FIXED') CB.hear(e);
       ATIS.hear(e, FLY);
     }
     for (const l of ATIS.tick(FLY)) this.add(l);
@@ -621,7 +625,7 @@ function receive(S, st) {
     TUNE.want = e ? RADIO.ils(e) : b ? b.freq : 0;
   }
   S.navWant = TUNE.want;
-  const n = (S.nav = RADIO.read(DESK.nav, DESK.crs, st.lat, st.lon, Math.max(1500, S.alt)));
+  const n = (S.nav = CB.dead('vor') ? null : RADIO.read(DESK.nav, DESK.crs, st.lat, st.lon, Math.max(1500, S.alt)));
   S.crsWant = S.crs;
   S.src = 'LNAV';
   const mode = ND.MODES[DESK.ndMode];
@@ -672,12 +676,19 @@ function follow(dt) {
     S.roll += 0.12 * k * Math.sin(T * (6 + S.gs * 0.1) + 1);
   }
   // (flown by hand: never quite still)
-  if (S.bad.includes('AP')) {
+  if (S.bad.includes('AP') || (CB.dead('ap') && S.ra > 0)) {
     S.roll += 2.1 * Math.sin(T * 0.61) * Math.sin(T * 0.23 + 1);
     S.pitch += 0.7 * Math.sin(T * 0.83 + 2) * Math.sin(T * 0.19);
     S.alt += 45 * Math.sin(T * 0.13);
     S.vs += 260 * Math.cos(T * 0.31);
   }
+  // (without its damper the tail wags; without the autothrottle the speed wanders)
+  if (CB.dead('yaw') && S.ra > 0) {
+    S.slip += 0.4 * Math.sin(T * 1.15);
+    S.roll += 0.9 * Math.sin(T * 1.15 + 1);
+  }
+  if (CB.dead('at') && S.ra > 0) S.ias += 5 * Math.sin(T * 0.09) + 2 * Math.sin(T * 0.23);
+  CB.tick(S);
   S.n1 = [S.n1[0], S.n1[1] * 1.003];
   receive(S, st);
   DESK.crew(S, dt);
@@ -697,6 +708,7 @@ function follow(dt) {
   LAMPS.set('fuellow', st.fuel < 2600 ? 0.85 : 0);
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 || amiss('HYD') ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
+  CB.lamps(S);
   // (a page of numbers is written anew every second or two; what is typed at once)
   const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);
   if ((DESK.page !== 'LOG' || counts || DESK.counted) && T - DESK.wrote > 1.5) {
@@ -850,7 +862,7 @@ function step(dt) {
   DESK.step(dt);
   FLY.step(dt);
   follow(dt);
-  PANEL.show(FLY.S, DESK);
+  PANEL.show(CB.apply(FLY.S, dt), DESK);
   KEYS.update(dt);
   KNOBS.update(dt);
   LAMPS.update(dt);

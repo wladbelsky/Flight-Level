@@ -95,6 +95,12 @@ const CDU = {
   last: {}, // what is shown now
   draw({ title, page, rows, plain, pad, note, ask, hint }) {
     this.last = { title, note, hint };
+    if (CB.dead('cdu')) {
+      this.g.fillStyle = '#010302';
+      this.g.fillRect(0, 0, this.W, this.H);
+      this.tex.needsUpdate = true;
+      return;
+    }
     const g = this.g,
       { W, H, COL } = this,
       line = (s, x, y, size, col, al = 'left', weight = 400) => {

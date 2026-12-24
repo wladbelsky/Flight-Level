@@ -696,7 +696,7 @@ const SOUND = {
     return all.sort((a, b) => is(b) - is(a))[0] || null;
   },
   speak(text) {
-    if (!this.live || !this.set.voice) return;
+    if (!this.live || !this.set.voice || CB.dead('gpws')) return;
     const v = this.mouth();
     if (!v) return;
     const u = new SpeechSynthesisUtterance(text);
@@ -750,6 +750,12 @@ const SOUND = {
     if (this.ctx && this.V.hiss) this.V.hiss.g.setTargetAtTime(g, this.ctx.currentTime, 0.02);
   },
   round: 0,
+  /* a circuit breaker springs out, or is pushed in */
+  breaker(out) {
+    if (!this.live) return;
+    this.puff({ f: out ? 1900 : 1200, q: 1.3, len: 0.025, g: 0.8 });
+    this.hit({ f: out ? 240 : 170, len: 0.05, g: 0.22 });
+  },
   hush() {
     this.round++;
     this.queue = 0;

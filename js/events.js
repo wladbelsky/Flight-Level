@@ -22,6 +22,7 @@ const EVENTS = (() => {
       ['AP', 0.035],
       ['FLAPS', 0.015],
       ['ILL', 0.012], // somebody aboard needs a doctor: to the nearest airport
+      ['BREAKER', 0.045], // a circuit breaker trips (js/breakers.js says which)
     ];
   /* a fault: said when it comes, when it is over; its lamp; how long, s (none: to the end of the flight) */
   const WORDS = {
@@ -31,6 +32,7 @@ const EVENTS = (() => {
     HYD: ['HYDRAULIC PRESSURE LOW, FLAPS AND GEAR SLOWER', '', 'hyd', null],
     AP: ['AUTOPILOT OFF, FLYING BY HAND', 'AUTOPILOT ON AGAIN', 'ap', [45, 120]],
     FLAPS: ['FLAPS JAMMED AT 20, LANDING FASTER', '', 'config', null],
+    BREAKER: ['', '', '', [420, 900]],
     GEAR: ['NOSE GEAR NOT LOCKED', 'THREE GREENS', 'config', null],
   };
   /* in the logbook, short */
@@ -44,6 +46,7 @@ const EVENTS = (() => {
     HOT: 'EGT HIGH',
     FLAME: 'FLAME OUT',
     HYD: 'HYDRAULICS',
+    BREAKER: 'BREAKER',
     AP: 'AUTOPILOT',
     FLAPS: 'FLAPS JAMMED',
     GEAR: 'NOSE GEAR',

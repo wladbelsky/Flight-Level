@@ -78,8 +78,8 @@ const DESK = {
     const app = S.phase === 'FLARE' || (S.phase === 'APPROACH' && S.near),
       up = air && S.ra > 400,
       on = {
-        autothr: air,
-        cmd: (up || S.phase === 'FLARE') && !S.bad.includes('AP'),
+        autothr: air && !CB.dead('at'),
+        cmd: (up || S.phase === 'FLARE') && !S.bad.includes('AP') && !CB.dead('ap'),
         lnav: air && !app && own.hdg === null,
         hdghold: own.hdg !== null,
         vnav: up && !app && !ap.vert,
@@ -156,7 +156,8 @@ const DESK = {
         // (the log is read backwards: its first leaf is the newest)
         const n = PAGES.ALL[this.page].show().n,
           on = (fn[1] === 'NEXT') !== (this.page === 'LOG') ? 1 : -1;
-        this.leaf = clamp(this.leaf + on, 0, n - 1);
+        if (this.page === 'CB' && this.view && on < 0 && !this.leaf) this.view = '';
+        else this.leaf = clamp(this.leaf + on, 0, n - 1);
       } else {
         this.page = fn[1];
         this.leaf = 0;
@@ -251,6 +252,7 @@ const DESK = {
   },
   PAD: 22, // the most that is typed
   type(c) {
+    if (CB.dead('keys')) return void (this.note = 'KEYBOARD BREAKER IS OUT');
     this.note = '';
     this.pend = null;
     if (c === 'CLR') this.pad = this.pad.slice(0, -1);
@@ -273,6 +275,7 @@ const DESK = {
     for (const k of this.KEPT) o[k] = this[k];
     // (before stage 8 the radar's button did nothing: what was kept of it then does not count)
     o.wxr = 1;
+    o.cb = CB.keep();
     return o;
   },
   take(o) {
@@ -282,6 +285,7 @@ const DESK = {
       if (o.layers && typeof o.layers[l] === 'boolean' && (l !== 'WXR' || o.wxr)) this.layers[l] = o.layers[l];
     this.lightAt = clamp(this.lightAt | 0, 0, 6);
     this.ndMode = clamp(this.ndMode | 0, 0, 3);
+    CB.take(o.cb);
     if (!PAGES.ALL[this.page]) this.page = 'LOG';
   },
   step(dt) {

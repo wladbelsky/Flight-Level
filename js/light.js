@@ -183,7 +183,6 @@ const LIGHT = (() => {
       st.envRel = rel;
       st.envVeil = veil;
     }
-    lamp();
     glow();
     return true;
   }
@@ -191,7 +190,7 @@ const LIGHT = (() => {
      more would cost every frame) */
   function lamp() {
     const k = st.flash;
-    flood.intensity = lerp(75, 0, smoothstep(0, 0.6, dayAt(st.el))) + 2600 * k;
+    flood.intensity = (CB.dead('flood') ? 0 : lerp(75, 0, smoothstep(0, 0.6, dayAt(st.el)))) + 2600 * k;
     flood.color.copy(LAMP).lerp(BOLT, Math.min(1, k * 8));
     if (k > 0.02) flood.position.set(st.bolt * 95, 38, 58);
     else flood.position.set(0, 27, 24);
@@ -207,8 +206,11 @@ const LIGHT = (() => {
   }
   /* the integral lighting: turned down by day, when it would not be seen anyway */
   function glow() {
+    lamp();
     const night = 1 - smoothstep(0.25, 0.95, dayAt(st.el));
-    KIT.U.back.value.copy(WARM).multiplyScalar(lerp(0.05, 0.78, night) * (CFG.light / 100) * DESK.LIGHT[DESK.lightAt]);
+    KIT.U.back.value
+      .copy(WARM)
+      .multiplyScalar(lerp(0.05, 0.78, night) * (CFG.light / 100) * (CB.dead('back') ? 0 : DESK.LIGHT[DESK.lightAt]));
   }
 
   return {

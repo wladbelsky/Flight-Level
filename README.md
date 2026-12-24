@@ -33,6 +33,8 @@ or take the autopilot's knobs in your own hands.
   trial: *Controllers speak*, with the voices your system has.
 - **Other aircraft**: along the airways and into the airports round you, on the map as TCAS shows them and on the radio; all airlines are
   made up.
+- **171 circuit breakers**, some of which matter: pull one and its instrument dies. Beside the panel on a wide screen, on the terminal
+  (`SETUP`, fourth leaf) on any.
 - **An autopilot that listens**: heading, height, vertical speed and speed set by you are flown, and handed back.
 
 ## Install
