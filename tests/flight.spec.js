@@ -258,6 +258,38 @@ test('a destination given too late for this flight is the next one', () => {
   expect([f.st.at, f.st.to, f.st.then]).toEqual(['UACC', 'UATE', null]);
 });
 
+test('the next flight is queued on the way, after one that ended elsewhere too', () => {
+  for (const ill of [false, true]) {
+    const f = FLIGHT.create({
+      at: 'EGLL',
+      ms: 1e12,
+      seed: 5,
+      auto: false,
+      wait: 1,
+      quick: true,
+      often: ill ? 'often' : 'never',
+    });
+    f.go('LEMD');
+    f.st.fate = ill ? [{ k: 'CLOSED', x: 0.5, i: 0, sec: 1 }] : [];
+    for (let i = 0; i < 20000 && f.st.phase !== 'CRUISE'; i++) f.step(1);
+    expect(f.queue('XXXX')).toBe('NOT IN DATA BASE');
+    expect(f.queue('LEMD')).toBe('THIS FLIGHT GOES THERE');
+    expect(f.queue('LEPA')).toBe('');
+    expect([f.st.to, f.st.then, f.st.phase]).toEqual(['LEMD', 'LEPA', 'CRUISE']);
+    const been = [];
+    for (let i = 0; i < 90000 && been.at(-1) !== 'LEPA'; i++) {
+      f.step(1);
+      if (f.st.phase === 'PARK' && f.st.at !== been.at(-1) && f.st.at !== 'EGLL') {
+        been.push(f.st.at);
+        f.st.often = 'never';
+      }
+    }
+    expect(been.slice(-2)).toEqual(['LEMD', 'LEPA']);
+    expect(been.length).toBe(ill ? 3 : 2);
+    expect(f.st.then).toBe(null);
+  }
+});
+
 test('what is kept is enough to fly on from: the same flight comes of it', () => {
   const a = FLIGHT.create({ at: 'UAAA', ms: 1e12, seed: 5, auto: false, wait: 1, quick: true });
   expect(a.go('UACC')).toBe('');

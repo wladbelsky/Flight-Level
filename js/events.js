@@ -22,7 +22,7 @@ const EVENTS = (() => {
       ['AP', 0.035],
       ['FLAPS', 0.015],
       ['ILL', 0.012], // somebody aboard needs a doctor: to the nearest airport
-      ['BREAKER', 0.045], // a circuit breaker trips (js/breakers.js says which)
+      ['BREAKER', 0.06], // a circuit breaker trips (js/breakers.js says which)
     ];
   /* a fault: said when it comes, when it is over; its lamp; how long, s (none: to the end of the flight) */
   const WORDS = {
@@ -49,6 +49,7 @@ const EVENTS = (() => {
     BREAKER: 'BREAKER',
     CABIN: 'CABIN PRESSURE',
     PUMPS: 'FUEL PRESSURE',
+    SOLVED: 'FOUND BY YOU',
     AP: 'AUTOPILOT',
     FLAPS: 'FLAPS JAMMED',
     GEAR: 'NOSE GEAR',

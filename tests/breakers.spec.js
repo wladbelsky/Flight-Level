@@ -12,11 +12,26 @@ test('a click on one beside the panel pulls it, another puts it in; its collar s
     return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
   });
   // (the systems come again farther out, for the widest of screens: both stand out)
-  const state = () => wp.eval(() => [[...CB.out], PANEL.BREAKERS.rings.count, LOG.lines.at(-1).text]);
+  const state = () => wp.eval(() => [[...CB.out], PANEL.BREAKERS.rings.count - 1, LOG.lines.at(-1).text]);
   await page.mouse.click(...spot);
   expect(await state()).toEqual([['RADIO|VHF 1'], 2, 'NOTHING HEARD ON VHF 1']);
   await page.mouse.click(...spot);
   expect(await state()).toEqual([[], 0, 'VHF 1 BREAKER IN AGAIN']);
+});
+
+test('the first one that springs out makes nothing anew: no frame waits for it', async ({ wp }) => {
+  await wp.boot({ query: FLY_ON });
+  const r = await wp.eval(() => {
+    const geo = () => (__t.render(), renderer.info.memory.geometries),
+      was = geo();
+    CB.push('INSTRUMENTS|CLOCK');
+    __t.sim(1);
+    const one = geo();
+    CB.push('INSTRUMENTS|CLOCK');
+    __t.sim(1);
+    return [one - was, geo() - was];
+  });
+  expect(r).toEqual([0, 0]);
 });
 
 test('every name in the lists is one there is; the flight is the same without those it does not feel', async ({
@@ -151,6 +166,7 @@ test('one that trips is told and put back by the crew; after a flight all are in
     FLY.st.fate = [{ k: 'BREAKER', x: 0.3, i: 0, sec: 200 }];
     till(() => CB.out.size);
     const out = { id: [...CB.out][0], said: LOG.lines.filter(l => l.who === 'crew').at(-1).text };
+    out.what = CB.tells(out.id);
     till(() => !CB.out.size);
     out.back = LOG.lines.filter(l => l.who === 'crew').at(-1).text;
     CB.push('FUEL|QTY IND');
@@ -161,7 +177,8 @@ test('one that trips is told and put back by the crew; after a flight all are in
     return out;
   });
   expect(r.id).toMatch(/\|/);
-  expect(r.said).toBe(`${r.id.replace('|', ': ')} BREAKER TRIPPED`);
+  // (which one it is one has to find)
+  expect(r.said).toBe(`NO ${r.what}, A BREAKER HAS TRIPPED`);
   expect(r.back).toBe(`${r.id.split('|')[1]} BREAKER BACK IN`);
   expect(r.after).toBe(0);
   expect(r.had).toContain('BREAKER');

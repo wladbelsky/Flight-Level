@@ -50,5 +50,8 @@ const ALARM = {
   /* pressed */
   press(id) {
     this.lit[id === 'mwarn' ? 'warn' : 'caut'] = 0;
+    // (and what to do about it: js/trouble.js)
+    DESK.touched = T;
+    if (TROUBLE.now) Object.assign(DESK, { page: 'CHECK', leaf: 0, pend: null, note: '', cduDirty: true });
   },
 };

@@ -418,3 +418,33 @@ test('how often things happen is set on SETUP', async ({ wp }) => {
   await press(wp, 'lskL4');
   expect((await page(wp)).rows[3]).toBe('<NEVER');
 });
+
+test('the next flight: typed, then the key beside it on RTE; nothing typed takes it back', async ({ wp }) => {
+  await wp.boot({ query: 'from=EGLL&to=LIRF&seed=3&ahead=2600' });
+  const r = await wp.eval(() => {
+    const out = [],
+      put = s => [...s].forEach(c => DESK.press('k' + c)),
+      see = () => out.push([PAGES.ALL.RTE.show().rows[4].r, FLY.st.to, DESK.pad, DESK.note]);
+    DESK.press('fnRTE');
+    DESK.press('lskR5');
+    see();
+    put('LEMD');
+    DESK.press('lskR5');
+    see();
+    put('LIRF');
+    DESK.press('lskR5');
+    see();
+    DESK.press('kDEL');
+    DESK.press('lskR5');
+    see();
+    return out;
+  });
+  const own = r[0][0];
+  expect(own).toMatch(/^(AUTO|NONE)>$/);
+  expect(r).toEqual([
+    [own, 'LIRF', '', 'TYPE IT FIRST'],
+    ['LEMD>', 'LIRF', '', ''],
+    ['LEMD>', 'LIRF', 'LIRF', 'THIS FLIGHT GOES THERE'],
+    [own, 'LIRF', '', 'NEXT FLIGHT TAKEN BACK'],
+  ]);
+});

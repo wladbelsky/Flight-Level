@@ -68,6 +68,19 @@ const SHOTS = [
     before: book,
     set: "DESK.press('fnBOOK'); DESK.press('lskL1')",
   },
+  /* something is wrong: the list for it */
+  {
+    name: 'trouble-map',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=15.6&rel=112&ahead=2600&events=never',
+    set: "CB.hear({ k: 'FAULT', what: 'BREAKER', x: 0.17 }); for (let i = 0; i < 40; i++) step(0.05); ALARM.press('mwarn'); TROUBLE.tick(0, 'you')",
+    sim: 0.2,
+  },
+  {
+    name: 'trouble-flame',
+    query: 'from=EGLL&to=LIRF&seed=4&hour=1&ahead=2600&events=never',
+    set: "FLY.st.bad = [{ k: 'FLAME', left: 120, i: 1 }]; for (let i = 0; i < 400; i++) step(0.05); TROUBLE.show(); ALARM.press('mcaut'); for (const i of [0, 1, 2]) TROUBLE.tick(i, 'you')",
+    sim: 0.2,
+  },
   /* what the flight feels of the breakers: no start on the stand, no air in the cabin, the lamps on a narrow screen */
   {
     name: 'cut-start',

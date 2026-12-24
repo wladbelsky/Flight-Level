@@ -103,10 +103,19 @@ const PAGES = (() => {
               label: 'FUEL',
               m: 'NEXT FLIGHT',
               l: (FLY.st.fuel / 1000).toFixed(1) + ' T',
-              r: FLY.st.then || FLY.st.back || (DESK.autoNext ? 'AUTO' : 'NONE'),
+              r: (FLY.st.back || FLY.st.then || (DESK.autoNext ? 'AUTO' : 'NONE')) + '>',
             },
           ],
         };
+      },
+      /* the next flight: what is typed is queued by the key beside it (EXEC would turn round there at once); nothing typed: taken back */
+      key(side, i) {
+        if (side !== 'R' || i !== 4 || DESK.leaf || !route()) return;
+        const code = DESK.pad.trim();
+        if (!code && !FLY.st.then) return void (DESK.note = 'TYPE IT FIRST');
+        const why = FLY.queue(code);
+        DESK.note = why || (code ? '' : 'NEXT FLIGHT TAKEN BACK');
+        if (!why) DESK.pad = '';
       },
     },
     /* the runways of the airport ahead: a key beside one chooses it */
@@ -188,7 +197,28 @@ const PAGES = (() => {
     CHECK: {
       show() {
         const x = CHECK.x(),
-          it = CHECK.it;
+          it = CHECK.it,
+          t = TROUBLE.page;
+        // (what is wrong goes before what is usual)
+        if (t) {
+          const next = t.steps.findIndex((_, i) => !t.done[i]);
+          return {
+            title: t.title,
+            n: Math.ceil(t.steps.length / LEAF),
+            rows: t.steps.slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF).map((s, k) => {
+              const i = DESK.leaf * LEAF + k,
+                a = t.done[i],
+                c = a === 'WAS OUT' ? 'a' : a ? 'g' : i === next ? 'w' : 'd';
+              return {
+                label: s.cb ? s.cb.split('|')[0] + ' BREAKER' : 'DO',
+                l: '<' + (s.cb ? s.cb.split('|')[1] : s.act),
+                r: a || (s.cb ? 'LOOK' : '----'),
+                c,
+                d: c,
+              };
+            }),
+          };
+        }
         if (!route()) return { title: 'CHECKLIST', n: 1, rows: none };
         const k = it.which(x),
           L = CHECKS.LISTS[k],
@@ -211,6 +241,10 @@ const PAGES = (() => {
         };
       },
       key(side, i) {
+        if (TROUBLE.page) {
+          DESK.note = TROUBLE.tick(DESK.leaf * LEAF + i, 'you');
+          return;
+        }
         const x = CHECK.x(),
           out = route() && CFG.checks !== 'none' ? CHECK.it.hand(CHECK.it.which(x), i, x) : null;
         DESK.note = out ? '' : 'NOT NOW';
@@ -320,7 +354,7 @@ const PAGES = (() => {
           b = B.best;
         return {
           title: 'LOGBOOK',
-          n: 1,
+          n: 2,
           rows: [
             { label: 'FLIGHTS', m: 'HOURS', l: '<' + B.n, r: hours(B.sec) },
             { label: 'AIRPORTS', m: 'COUNTRIES', l: '<' + Object.keys(B.ap).length, r: String(lands.size) },
@@ -334,7 +368,8 @@ const PAGES = (() => {
                   r: String(Math.round(BOOK.mean())),
                 }
               : { label: '', l: B.n ? 'NO LANDING MARKED YET' : 'NO LANDINGS YET', c: 'd' },
-          ],
+            { label: 'FAULTS FOUND', m: 'BEFORE THE CREW DID', l: String(B.solved) },
+          ].slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF),
         };
       },
       key(side, i) {
@@ -347,7 +382,7 @@ const PAGES = (() => {
         if (v === 'flights') {
           const k = L.length - 1 - (DESK.leaf * LEAF + i);
           if (k >= 0) open(k);
-        } else if (v === '') {
+        } else if (v === '' && !DESK.leaf) {
           if (i === 0 && L.length) open('flights');
           else if (i === 1) open('airports');
           else if (i === 4 && BOOK.st.best) {

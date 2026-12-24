@@ -305,7 +305,7 @@ for (let part = 0; part < 4; part++)
     expect(B.st.n).toBe(B.st.list.length);
   });
 
-test('how often: never nothing, seldom about every tenth flight, usually every third', () => {
+test('how often: never nothing, rarely about every tenth flight, usually every third', () => {
   const rnd = stream(SEED),
     share = o => {
       let n = 0;

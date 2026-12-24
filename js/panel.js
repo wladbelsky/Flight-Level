@@ -199,7 +199,7 @@ const PANEL = (() => {
         ],
         16
       );
-      this.rings = new THREE.InstancedMesh(ring, KIT.M.white, list.length);
+      this.rings = new THREE.InstancedMesh(ring, KIT.M.white, list.length + 1);
       this.rings.frustumCulled = false;
       root.add(KIT.layer(this.rings, KIT.STILL));
       this.place();
@@ -215,8 +215,9 @@ const PANEL = (() => {
         if (out) this.rings.setMatrixAt(n++, M.makeTranslation(x, y, 0.06));
       });
       this.mesh.instanceMatrix.needsUpdate = this.rings.instanceMatrix.needsUpdate = true;
-      this.rings.count = n;
-      this.rings.visible = n > 0;
+      // (one is always there, behind the panel: made only when the first springs out, it would hold up a frame)
+      this.rings.setMatrixAt(n, M.makeTranslation(0, 0, -20));
+      this.rings.count = n + 1;
     },
     /* only those that come into sight are drawn */
     fit(half) {

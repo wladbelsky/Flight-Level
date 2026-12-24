@@ -364,6 +364,25 @@ const FLIGHT = (() => {
         return why;
       }
       if (NAV.dist(ends().b.lat, ends().b.lon, b.lat, b.lon) < 40) return 'TOO NEAR';
+      // (said now, it goes before where it was bound for)
+      st.back = null;
+      st.then = b.icao;
+      say('THEN', { to: b.icao });
+      return '';
+    }
+    /* where to after this flight; nothing: whatever comes by itself → '' or why not */
+    function queue(code) {
+      if (!code) {
+        st.then = null;
+        return '';
+      }
+      const b = apt(code),
+        a = st.to ? apt(st.to) : A();
+      if (!b) return 'NOT IN DATA BASE';
+      if (b === a) return 'THIS FLIGHT GOES THERE';
+      const gc = NAV.dist(a.lat, a.lon, b.lat, b.lon);
+      if (gc < 40) return 'TOO NEAR';
+      if (PLANE.fuelFor(gc * 1.04) > PLANE.TANKS) return 'BEYOND RANGE';
       st.then = b.icao;
       say('THEN', { to: b.icao });
       return '';
@@ -886,7 +905,8 @@ const FLIGHT = (() => {
         st.miss = 0;
         // from there it goes on to where it was going, but no third time into the same fog; one's own choice goes before
         st.goal = st.goal || goal;
-        st.back = st.then || (why === 'FOG' && st.tried === st.goal) ? null : st.goal;
+        // (what is queued for later comes after it)
+        st.back = why === 'FOG' && st.tried === st.goal ? null : st.goal;
         // (so near that it is as good as there)
         const g = st.back && apt(st.back);
         if (g && NAV.dist(a.lat, a.lon, g.lat, g.lon) < 60) st.back = null;
@@ -998,6 +1018,11 @@ const FLIGHT = (() => {
       }
     }
     const amiss = k => st.bad.find(b => b.k === k) || null;
+    /* somebody has seen to it (js/trouble.js): it is over soon */
+    function mend(k) {
+      const b = amiss(k);
+      if (b) b.left = Math.min(b.left, k === 'FLAME' ? 36 : 2);
+    }
     function faults(dt) {
       for (const b of [...st.bad]) {
         b.left -= dt;
@@ -1154,7 +1179,7 @@ const FLIGHT = (() => {
         if (st.wait > 0 || (st.to && st.load > st.fuel)) return;
         // (it would be there too early: it waits here)
         if (st.due && st.to && st.ms + (GROUND + lasts(st.route.nm, 1) * 0.97) * 3600e3 < st.due) return;
-        if (!st.to && st.then) {
+        if (!st.to && st.then && !st.back) {
           const to = st.then,
             why = plan(apt(to));
           st.then = null;
@@ -1196,6 +1221,9 @@ const FLIGHT = (() => {
           st.hdg = b.h;
           [st.lat, st.lon] = w.g.F.from(b.x, b.y);
         }
+        // (a starter's breaker trips as it is wanted: js/breakers.js)
+        const trip = st.often !== 'never' && st.fate.find(f => f.k === 'BREAKER' && f.x < 0.25);
+        if (trip && st.t > 6) strike(trip);
         // the engines are started one after the other, the right one first
         // (the starter turns it, then the fuel is lit; once it burns it needs neither)
         const lacks = i => (st.run[i] >= 0.35 ? '' : ['start', 'spar', 'fuel', 'ign'].find(k => cut(k + i)) || '');
@@ -1824,6 +1852,8 @@ const FLIGHT = (() => {
       hand,
       give,
       again,
+      mend,
+      queue,
       alternate,
       get st() {
         return st;

@@ -8,6 +8,7 @@ const CB = {
   out: new Set(),
   ease: {}, // what is dead → 0 … 1: how far it has run down
   held: {}, // what stands still where it was
+  mine: new Set(), // those a hand has pulled: no riddle (js/trouble.js)
   since: {}, // id → when it came out (s of the flight's clock)
   /* what a name (its first words) does: a key of DEAD, or several */
   DOES: {
@@ -182,6 +183,8 @@ const CB = {
     'LIGHTS|PANEL CAPT',
     'HYDRAULICS|PUMP A',
     'ICE & RAIN|PITOT L',
+    'AIR SYSTEMS|CABIN PRESS',
+    'GEAR & FLAPS|FLAP CTRL',
   ],
   /* all of them: [{ id, sys, name, amps }], as the panel letters them */
   get all() {
@@ -206,6 +209,7 @@ const CB = {
   },
   press(id) {
     const was = this.out.has(id);
+    this.mine.delete(id);
     if (was) this.out.delete(id);
     else {
       this.out.add(id);
@@ -232,7 +236,12 @@ const CB = {
   /* a hand on one */
   push(id) {
     const name = id.split('|')[1],
-      out = this.press(id);
+      out = this.press(id),
+      n = TROUBLE.now;
+    DESK.touched = T;
+    if (out) this.mine.add(id);
+    // (found without the list)
+    else if (n && !n.own) n.by = 'you';
     this.say(`${name} BREAKER ${out ? 'PULLED' : 'IN AGAIN'}`);
     if (out && this.does(id).includes('vhf')) this.say('NOTHING HEARD ON VHF 1');
   },
@@ -242,7 +251,10 @@ const CB = {
     if (e.what !== 'BREAKER') return;
     if (e.k === 'FAULT') {
       this.tripped = this.trip(e.x || 0);
-      if (this.tripped) this.say(`${this.tripped.replace('|', ': ')} BREAKER TRIPPED`);
+      // (which one is to be found: js/trouble.js; a starter is missed only when it is wanted)
+      const w = this.tripped && this.tells(this.tripped);
+      if (w && w !== this.FELT.start) this.say(`NO ${w}, A BREAKER HAS TRIPPED`);
+      SOUND.alarm('caut');
     } else if (this.tripped && this.reset([this.tripped])) this.say(`${this.tripped.split('|')[1]} BREAKER BACK IN`);
   },
   /* The crew looks for what is out (the user, 2026-12-24: the more there are, the sooner, or one could pull them all). One alone is found
@@ -328,7 +340,10 @@ const CB = {
   },
   /* one springs out by itself: which, by the dice */
   trip(x) {
-    const id = this.TRIPS[Math.floor(x * this.TRIPS.length) % this.TRIPS.length];
+    const id =
+      FLY.st.phase === 'PUSH'
+        ? 'ENGINES|START ' + (x < 0.125 ? 1 : 2)
+        : this.TRIPS[Math.floor(x * this.TRIPS.length) % this.TRIPS.length];
     if (this.out.has(id)) return '';
     this.press(id);
     return id;
@@ -336,7 +351,11 @@ const CB = {
   /* the crew goes over them on the stand, and puts back one that tripped if nobody else does */
   reset(ids = [...this.out]) {
     let n = 0;
-    for (const id of ids) if (this.out.delete(id)) n++;
+    for (const id of ids)
+      if (this.out.delete(id)) {
+        this.mine.delete(id);
+        n++;
+      }
     if (n) {
       this.changed();
       SOUND.breaker(false);

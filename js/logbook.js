@@ -17,7 +17,7 @@ const LOGBOOK = (() => {
   const word = n => (n >= 92 ? 'VERY SMOOTH' : n >= 80 ? 'SMOOTH' : n >= 62 ? 'GOOD' : n >= 42 ? 'FIRM' : 'HARD');
 
   // (`bare`: how many of the flights have no mark)
-  const NUM = ['n', 'sec', 'nm', 'fuel', 'around', 'away', 'marks', 'bare'],
+  const NUM = ['n', 'sec', 'nm', 'fuel', 'around', 'away', 'marks', 'bare', 'solved'],
     blank = () => ({
       v: 1,
       n: 0,
@@ -28,6 +28,7 @@ const LOGBOOK = (() => {
       away: 0,
       marks: 0,
       bare: 0,
+      solved: 0,
       ap: {},
       best: null,
       list: [],
@@ -78,6 +79,7 @@ const LOGBOOK = (() => {
       st.fuel += Math.max(0, f.fuel || 0);
       st.marks += f.mark;
       st.around += f.had.filter(k => k === 'AROUND').length;
+      st.solved += f.had.filter(k => k === 'SOLVED').length;
       if (f.goal) st.away++;
       st.ap[f.to] = (st.ap[f.to] || 0) + 1;
       if (!(f.from in st.ap)) st.ap[f.from] = 0;

@@ -35,6 +35,8 @@ or take the autopilot's knobs in your own hands.
   made up.
 - **Checklists** before the start, take-off and landing: the crew goes through them on the terminal, or you tick them first; they notice what
   you have set wrong.
+- **Something is wrong?** Press `MASTER CAUTION` and the terminal shows what to look at. Find the cause before the crew does, and the logbook
+  remembers it.
 - **171 circuit breakers**: pull one and its instrument dies, or the engine does not start, or the cabin loses its air and down you go. As on a
   real aeroplane there is a spare way for everything, so every flight still lands; the crew puts back what you pull, the sooner the more it is.
   Beside the panel on a wide screen, on the terminal (`SETUP`, fourth leaf) on any.

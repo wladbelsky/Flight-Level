@@ -721,6 +721,7 @@ function follow(dt) {
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   CB.lamps(S);
   ALARM.step(S, dt);
+  TROUBLE.step(dt);
   CHECK.step(dt);
   // (a page of numbers is written anew every second or two; what is typed at once)
   const counts = S.rest !== null || !!st.due || (st.rang && st.ms - st.rang < 250e3);
