@@ -29,11 +29,21 @@ the page says of the original file. Nobody has listened to these files yet: "voi
 | `cabin-airbus-loop__321169.ogg` | Ambience, Airbus Plane, Interior, Loop, A.wav, InspectorJ, https://freesound.org/people/InspectorJ/sounds/321169/ | **CC BY 4.0** | WAV 16 bit 44.1 kHz stereo, 0:10.196, 1.7 MB | a seamless loop, "Airbus 777" as the page has it; it carries a warning to headphone users | page says nothing |
 | `cabin-rattle-takeoff__450588.ogg` | airplane small int hum takeoff vibrate rattle and turn pitch down.flac, kyles, https://freesound.org/people/kyles/sounds/450588/ | CC0 1.0 | FLAC 48 kHz, 1:19.078, 34.3 MB | inside a small aeroplane at take-off: hum, vibration, rattle. The nearest thing to turbulence found | page says nothing |
 
+## Refuelling
+
+A car's, not an aeroplane's: no aircraft refuelling under a free licence was found.
+
+| File | Title, author, page | Licence | Original | What it is | Voices |
+|---|---|---|---|---|---|
+| `fuel-filling__787479.ogg` | filling the tank, itinerantmonk108, https://freesound.org/people/itinerantmonk108/sounds/787479/ | CC0 1.0 | WAV 24 bit 48 kHz mono, 1:21.898, 11.2 MB | filling a vehicle's tank (recorded with a phone) | page says nothing |
+| `fuel-nozzle-cutoff__117419.ogg` | gasoline_nozzle.wav, joedeshon, https://freesound.org/people/joedeshon/sounds/117419/ | **CC BY 4.0** | WAV 16 bit 44.1 kHz stereo, 0:40.411, 6.8 MB | petrol flowing into a car's tank; at the end the fuel rises to the top and the automatic cut-off clicks | page says nothing |
+
 ## Credits the CC BY 4.0 files need
 
 - "Moored Boat Metal Grinding, Groaning & Creaking" by nebulousflynn, https://freesound.org/people/nebulousflynn/sounds/269061/, CC BY 4.0
 - "Large Vessel.wav" by duckduckpony, https://freesound.org/people/duckduckpony/sounds/130506/, CC BY 4.0
 - "005-Airplane int, takeoff to cruise.wav" by Trashcan_Studios, https://freesound.org/people/Trashcan_Studios/sounds/616884/, CC BY 4.0
 - "Ambience, Airbus Plane, Interior, Loop, A.wav" by InspectorJ (www.jshaw.co.uk) of Freesound.org, CC BY 4.0
+- "gasoline_nozzle.wav" by joedeshon, https://freesound.org/people/joedeshon/sounds/117419/, CC BY 4.0
 
 Licence text: https://creativecommons.org/licenses/by/4.0/. Say so if a file was changed (cut, looped, filtered).
