@@ -80,7 +80,7 @@ const WE_PROPERTIES = {
   "value": true
  },
  "nextspan": {
-  "order": 3,
+  "order": 4,
   "text": "Length of such flights",
   "type": "combo",
   "value": "medium",
@@ -104,7 +104,7 @@ const WE_PROPERTIES = {
   ]
  },
  "maxaway": {
-  "order": 4,
+  "order": 5,
   "text": "Flies while closed, up to",
   "type": "combo",
   "value": "8",
@@ -128,7 +128,7 @@ const WE_PROPERTIES = {
   ]
  },
  "callsign": {
-  "order": 5,
+  "order": 6,
   "text": "Callsign",
   "type": "textinput",
   "value": "TANGENT 417"
@@ -170,6 +170,82 @@ const WE_PROPERTIES = {
    {
     "label": "As long as set",
     "value": "0"
+   }
+  ]
+ },
+ "turnround": {
+  "order": 3,
+  "text": "Pause before it is chosen",
+  "type": "combo",
+  "value": "10",
+  "options": [
+   {
+    "label": "2 minutes",
+    "value": "2"
+   },
+   {
+    "label": "5 minutes",
+    "value": "5"
+   },
+   {
+    "label": "10 minutes",
+    "value": "10"
+   },
+   {
+    "label": "20 minutes",
+    "value": "20"
+   },
+   {
+    "label": "40 minutes",
+    "value": "40"
+   },
+   {
+    "label": "60 minutes",
+    "value": "60"
+   }
+  ]
+ },
+ "weather": {
+  "order": 7,
+  "text": "Weather",
+  "type": "combo",
+  "value": "climate",
+  "options": [
+   {
+    "label": "As the climate is",
+    "value": "climate"
+   },
+   {
+    "label": "Always calm",
+    "value": "calm"
+   },
+   {
+    "label": "Many storms",
+    "value": "stormy"
+   }
+  ]
+ },
+ "daytime": {
+  "order": 8,
+  "text": "Light",
+  "type": "combo",
+  "value": "sun",
+  "options": [
+   {
+    "label": "By the real sun",
+    "value": "sun"
+   },
+   {
+    "label": "Always day",
+    "value": "day"
+   },
+   {
+    "label": "Always evening",
+    "value": "evening"
+   },
+   {
+    "label": "Always night",
+    "value": "night"
    }
   ]
  }

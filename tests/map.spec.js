@@ -157,3 +157,93 @@ test('a long line of the log goes on in the next one, nothing is cut off', async
   expect(r.join(' ').split(/\s+/).join(' ')).toBe(said);
   expect(Math.max(...r.map(l => l.length))).toBeLessThanOrEqual(28);
 });
+
+/* a storm put before the aeroplane, whatever the weather is */
+const STORM = nm => {
+  const { lat, lon, hdg } = FLY.st,
+    [la, lo] = NAV.onward(lat, lon, hdg, nm);
+  WEATHER.storms = () => [{ s: null, id: 7, lat: la, lon: lo, r: 14, top: 45000, force: 1, nm }];
+};
+test('the weather radar paints a storm green, yellow and red, ray by ray, where it stands', async ({ wp }) => {
+  await wp.boot({ query: 'from=EDDF&to=LEMD&seed=4&ahead=2600' });
+  const count = () =>
+    wp.eval(() => {
+      const X = ND.WX,
+        d = X.g.getImageData(0, 0, X.SIZE, X.SIZE).data,
+        n = { red: 0, yellow: 0, green: 0, x: 0, y: 0 };
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 200) continue;
+        const k =
+          d[i] > 200 && d[i + 1] < 80 ? 'red' : d[i] > 200 && d[i + 1] > 170 ? 'yellow' : d[i + 1] > 140 ? 'green' : '';
+        if (k) n[k]++;
+        if (k === 'red') {
+          n.x += (i / 4) % X.SIZE;
+          n.y += Math.floor(i / 4 / X.SIZE);
+        }
+      }
+      return { ...n, x: n.x / n.red - X.SIZE / 2, y: X.SIZE / 2 - n.y / n.red, hdg: FLY.st.hdg };
+    });
+  await wp.eval(`(${STORM})(45)`);
+  await wp.sim(9);
+  const n = await count();
+  expect(n.red).toBeGreaterThan(100);
+  expect(n.yellow).toBeGreaterThan(100);
+  expect(n.green).toBeGreaterThan(100);
+  expect(Math.abs(((Math.atan2(n.x, n.y) / Math.PI) * 180 + 360 - n.hdg + 540) % 360) - 180).toBeLessThan(6);
+  // it is gone: the next sweeps wipe it out
+  await wp.eval(() => (WEATHER.storms = () => []));
+  await wp.sim(9);
+  expect((await count()).red).toBe(0);
+});
+
+test('rough air: the needles tremble, the lamps are lit, the flight itself stays smooth', async ({ wp }) => {
+  await wp.boot({ query: 'from=EDDF&to=LEMD&seed=4&ahead=2600' });
+  const look = () =>
+    wp.eval(() => {
+      const r = [],
+        real = [];
+      for (let i = 0; i < 200; i++) {
+        step(0.05);
+        // (what is shown beyond what is flown)
+        r.push(FLY.S.roll - FLY.st.roll);
+        real.push(FLY.st.roll);
+      }
+      const far = a => Math.max(...a) - Math.min(...a);
+      return { roll: far(r), real: far(real), turb: LAMPS.byId.turb.on, belts: LAMPS.byId.seatbelt.on };
+    });
+  await wp.eval(() => {
+    const was = WEATHER.here;
+    window.__rough = 0;
+    WEATHER.here = (...a) => ({ ...was(...a), rough: window.__rough });
+  });
+  await wp.sim(30);
+  const calm = await look();
+  await wp.eval(() => (window.__rough = 0.8));
+  await wp.sim(10);
+  const wild = await look();
+  expect(calm.roll).toBeLessThan(0.6);
+  expect(wild.roll).toBeGreaterThan(2);
+  expect(wild.real).toBeLessThan(3);
+  expect([calm.turb, wild.turb > 0.5, wild.belts > 0.5]).toEqual([0, true, true]);
+});
+
+test('clouds take the sun off the panel; by night a storm’s lightning falls on it and goes', async ({ wp }) => {
+  await wp.boot({ query: 'from=EDDF&to=LEMD&seed=4&ahead=2600&hour=15&rel=114' });
+  const bright = o =>
+    wp.eval(o => {
+      LIGHT.set({ el: o.el, rel: 114, veil: o.veil });
+      LIGHT.flash(o.flash || 0, 1);
+      DECK.still = true;
+      const s = __t.stats();
+      return s.top.reduce((a, b) => a + b) + s.bottom.reduce((a, b) => a + b);
+    }, o);
+  const clear = await bright({ el: 30, veil: 0 }),
+    grey = await bright({ el: 30, veil: 1 }),
+    night = await bright({ el: -30, veil: 0 }),
+    bolt = await bright({ el: -30, veil: 0, flash: 1 }),
+    after = await bright({ el: -30, veil: 0 });
+  expect(grey).toBeLessThan(clear * 0.85);
+  expect(grey).toBeGreaterThan(night * 1.5);
+  expect(bolt).toBeGreaterThan(night * 1.4);
+  expect(Math.abs(after - night)).toBeLessThan(night * 0.03 + 1);
+});

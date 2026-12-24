@@ -3,7 +3,8 @@
    cast their shadow, so what falls on the panel is a window's shape. Everything else — the sky in the windows, the dim
    cabin behind the pilot — is a small room the metal and the glass give back (an environment map). By night the integral
    lighting shines through the lettering, and a weak flood falls from under the glareshield.
-   `set({ el, rel })`: the sun's height and its bearing from the nose, degrees. */
+   `set({ el, rel, roll, pitch, veil })`: the sun's height and its bearing from the nose, how the aeroplane leans
+   (degrees), how much of the sun the clouds take (0 … 1). `flash(k)`: a lightning's light, by night. */
 
 const LIGHT = (() => {
   let sun,
@@ -14,9 +15,13 @@ const LIGHT = (() => {
     sky,
     W = [],
     cabin;
-  const st = { el: null, rel: null };
+  const st = { el: null, rel: null, roll: 0, pitch: 0, veil: 0, flash: 0 };
   const WALL = 118, // cm from the panel's middle to the side windows
-    WARM = new THREE.Color('#ffcd90');
+    WARM = new THREE.Color('#ffcd90'),
+    LAMP = new THREE.Color('#ffb468'),
+    BOLT = new THREE.Color('#c9d8ff'),
+    AHEAD = new THREE.Vector3(0, 0, -1),
+    RIGHT = new THREE.Vector3(1, 0, 0);
 
   function init(scene) {
     sun = new THREE.DirectionalLight('#ffffff', 0);
@@ -100,6 +105,7 @@ const LIGHT = (() => {
   }
 
   /* how bright the day is by the sun's height: 0 night … 1 day */
+  const GREY = new THREE.Color();
   const dayAt = el => smoothstep(-9, 14, el);
   const HORIZON = [
     [-10, '#0a1226'],
@@ -117,27 +123,45 @@ const LIGHT = (() => {
     return out.set(c).lerp(new THREE.Color(d), clamp((el - a) / (b - a), 0, 1));
   }
 
-  function set({ el, rel }) {
-    if (st.el !== null && Math.abs(el - st.el) < 0.12 && Math.abs(rel - st.rel) < 0.12) return false;
-    st.el = el;
-    st.rel = rel;
+  function set({ el, rel, roll = 0, pitch = 0, veil = 0 }) {
+    // (by night the leaning changes nothing)
+    if (el < -2) roll = pitch = 0;
+    const fine = CFG.low ? 0.3 : 0.12;
+    if (
+      st.el !== null &&
+      Math.abs(el - st.el) < fine &&
+      Math.abs(((rel - st.rel + 540) % 360) - 180) < fine &&
+      Math.abs(roll - st.roll) < fine * 2 &&
+      Math.abs(pitch - st.pitch) < fine * 2 &&
+      Math.abs(veil - st.veil) < 0.03
+    )
+      return false;
+    Object.assign(st, { el, rel, roll, pitch, veil });
     const day = dayAt(el),
       e = el * DEG,
       a = rel * DEG;
-    sun.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).multiplyScalar(300);
+    // where it stands for the cabin, which leans with the aeroplane: right wing down, it climbs on that side
+    sun.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+    sun.position
+      .applyAxisAngle(AHEAD, -roll * DEG)
+      .applyAxisAngle(RIGHT, -pitch * DEG)
+      .multiplyScalar(300);
     const low = clamp(el / 25, 0, 1);
     sun.color.set('#ff9a4d').lerp(new THREE.Color('#fff3e0'), Math.sqrt(low));
-    sun.intensity = 6.5 * smoothstep(-0.5, 7, el);
+    sun.intensity = 6.5 * smoothstep(-0.5, 7, el) * (1 - 0.985 * smoothstep(0.05, 0.9, veil));
     sun.visible = sun.intensity > 0.01 && sun.position.z > 0;
     sun.shadow.needsUpdate = true;
 
     skyColor(el, sky);
-    const bright = lerp(0.015, 1, Math.pow(day, 1.6));
+    // (under or in the clouds the light comes from everywhere, grey)
+    const l = 0.3 * sky.r + 0.6 * sky.g + 0.1 * sky.b;
+    sky.lerp(GREY.setRGB(l, l, l * 1.04), 0.8 * veil);
+    const bright = lerp(0.015, 1, Math.pow(day, 1.6)) * (1 - 0.45 * veil);
     room.children[0].material.color.set('#99958c').multiplyScalar(lerp(0.006, 0.95, day));
     W.forEach((w, i) => {
       // (the side the sun stands on is the brighter one)
       const side = i < 3 ? -1 : 1,
-        s = 1 + 0.55 * side * Math.sin(a) * low;
+        s = 1 + 0.55 * side * Math.sin(a) * low * (1 - veil);
       w.material.color.copy(sky).multiplyScalar(bright * s * (i % 3 ? 13 : 9));
     });
     for (const k of [-1, 1]) room.userData['seat' + k].material.color.set('#1b1a19').multiplyScalar(lerp(0.05, 1, day));
@@ -147,7 +171,8 @@ const LIGHT = (() => {
     if (
       st.envEl === undefined ||
       Math.abs(el - st.envEl) > 0.6 ||
-      Math.abs(((rel - st.envRel + 540) % 360) - 180) > 8
+      Math.abs(((rel - st.envRel + 540) % 360) - 180) > 8 ||
+      Math.abs(veil - st.envVeil) > 0.12
     ) {
       const was = env;
       env = pmrem.fromScene(room, 0.012, 1, 1000);
@@ -155,9 +180,28 @@ const LIGHT = (() => {
       if (was) was.dispose();
       st.envEl = el;
       st.envRel = rel;
+      st.envVeil = veil;
     }
-    flood.intensity = lerp(75, 0, smoothstep(0, 0.6, day));
+    lamp();
     glow();
+    return true;
+  }
+  /* the flood under the glareshield; for the moment of a lightning the same lamp is its light in a side window (one light
+     more would cost every frame) */
+  function lamp() {
+    const k = st.flash;
+    flood.intensity = lerp(75, 0, smoothstep(0, 0.6, dayAt(st.el))) + 2600 * k;
+    flood.color.copy(LAMP).lerp(BOLT, Math.min(1, k * 8));
+    if (k > 0.02) flood.position.set(st.bolt * 95, 38, 58);
+    else flood.position.set(0, 27, 24);
+  }
+  /* 0 … 1, from the left (−1) or the right (1); → whether the panel looks another now */
+  function flash(k, side = 1) {
+    if (dayAt(st.el) > 0.45) k = 0;
+    if (Math.abs(k - st.flash) < 0.02 && !(k === 0 && st.flash)) return false;
+    st.flash = k;
+    st.bolt = side;
+    lamp();
     return true;
   }
   /* the integral lighting: turned down by day, when it would not be seen anyway */
@@ -169,6 +213,7 @@ const LIGHT = (() => {
   return {
     init,
     set,
+    flash,
     glow,
     st,
     get sun() {

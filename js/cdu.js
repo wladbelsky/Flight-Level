@@ -92,7 +92,9 @@ const CDU = {
       for (const b of [-1, 1]) KIT.screw(cx + a * (w / 2 - 0.45), cy + b * (h / 2 - 0.45), z, 0.9);
   },
   /* a page (js/pages.js); `pad`: what is typed; `note`: a message in the line's place; `ask`: what waits for EXEC */
+  last: {}, // what is shown now
   draw({ title, page, rows, plain, pad, note, ask }) {
+    this.last = { title, note };
     const g = this.g,
       { W, H, COL } = this,
       line = (s, x, y, size, col, al = 'left', weight = 400) => {

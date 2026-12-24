@@ -23,7 +23,7 @@ push only on the user's word.
 5. **The map** — done (accepted 2026-12-23): modes, ranges, layers (ARPT STA WPT AWY TERR; WXR with stage 8), terrain, the airfield close up, T/C and T/D, the turn's trend.
 6. **Terminal and ATC** — done (accepted 2026-12-23): the terminal's pages, the controllers' speech with real frequencies, a new destination / a direct / another runway under way, AUTO NEXT, saving, time away.
 7. **Controls** — done (accepted 2026-12-24): the autopilot's knobs and buttons steer (and are taken back), VOR / ILS receiver, pressure, feet or metres, minimums, the gear lever; the callsign first on SETUP (the user, 2026-12-23: configurable).
-8. Light and weather: the sun by course and time, wind, turbulence, storms on the map and the way round them.
+8. **Light and weather** — done (accepted 2026-12-24): `js/weather.js`, the radar on the map, the way round storms, clouds and lightning on the panel, rough air, a runway changed with the wind. The user's wishes of 2026-12-24 in it: fuelling to be seen, a longer pause before AUTO NEXT chooses (10 min, a setting) and told, WebGL 2 where WebGPU fails (a telephone).
 9. Events and logbook: go-around, holding, alternate, small failures; hours, airports, landings.
 10. Release: optimisation on both PCs, Wallpaper Engine, README, cover.
 11. Sound in a browser.
@@ -34,7 +34,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → sun → core → navdb → route → chart → air → plane → taxi → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → flight → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → desk → pages → save → properties → settings → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -46,7 +46,10 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/terrain.js` | **generated** by `tools/build_terrain.ps1` (Docker): `DATA_TERRAIN`: the highest ground of every 0.1 degree, hundreds of feet, a grey PNG. Sharp peaks come out low (Everest 23 600 ft): for the picture, not for judging a flight |
 | `js/navdb.js` | **pure** `NAV`: the globe (`dist` nm, `bearing`, `onward`, `offWay`, `turn`), `variation`, `magnetic`, `airports` (runways' `ends`), `find(code)`, `beacons`, `net` (points and segments), `nearPoints / nearAirports / nearBeacons(lat, lon, nm)` |
 | `js/route.js` | **pure** `ROUTE`: `build(from, to, { windFrom, windTo, depEnd, arrEnd, level, away })`, `runway`, `level`, `approach`, `across` (A*), `pickNext` |
-| `js/air.js` | **pure** `AIR`: the standard atmosphere, `mach` / `ias` / `tas`, `wind`, `qnh` (a made-up smooth field till stage 8) |
+| `js/watch.js` | `WATCH` (Fishy's): a start that fails, a refused shader, a black picture, a lost device → the page starts again with WebGL 2 (`flightlevel.gl`, three days or till the next version) |
+| `js/data/climate.js` | **generated** by `tools/build_climate.ps1` (Docker): `DATA_CLIMATE`, Köppen's class of every half degree, 0: sea |
+| `js/weather.js` | **pure** `WEATHER`: `wind`, `qnh`, `sky` (rain, cloud, fog), `storms(lat, lon, nm, ms)`, `here(...)` (what the aeroplane feels), `report(airport, ms)`, `mood` |
+| `js/air.js` | **pure** `AIR`: the standard atmosphere, `mach` / `ias` / `tas`; `wind` and `qnh` are the weather's |
 | `js/plane.js` | **pure** `PLANE`: masses, lift, drag, thrust, N1, fuel flow, `speeds(kg)`, `fuelFor(nm, tail)` |
 | `js/taxi.js` | **pure** `TAXI`: `field(apt)` (invented taxiways, always the same for an airport), `departure`, `arrival`, `along`, `lines` (for the map) |
 | `js/flight.js` | **pure** `FLIGHT.create(o)`: `st` (plain data, all that need be kept), `S` (what is shown), `step(dt)`, `go(code)`, `events` |
@@ -63,13 +66,13 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/pages.js` | `PAGES.ALL`: the terminal's pages (`show()`, `key(side, i)`): LOG RTE DEPARR LEGS DIR PROG BOOK SETUP |
 | `js/save.js` | `SAVE`: the flight kept every 10 s and on leaving (`flightlevel.flight`), taken up again checked, flown on for the time away (≤ `CFG.maxAway` h) |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
-| `js/light.js` | `LIGHT.set({ el, rel })`: the sun through side windows, the room metal and glass mirror, the night's flood |
+| `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
 | `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `CHOSEN` / `choose`, `follow` (crew's settings, lamps), `pace` (faster only above 10 000 ft), frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=19`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=24`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -78,6 +81,11 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   it sets that picture's alpha to 0 and is added over what moves. Anything still that moves must set `DECK.still = true`.
   Measured 2026-12-23 on the UHD 770, low, 1920 × 1080, frames one after another, each waited for: 14.5 ms in the middle,
   18.3 at 95 %; with both layers drawn every frame 28 and 32. (Not yet as frames a second on a visible page, nor on the RTX 5080.)
+  With the weather, 2026-12-24, the same way: 14.1 and 24.9; in a storm with heavy rain 13.6 and 24.1; the still layer drawn
+  anew every frame 25.2 and 37.9 (hence the sun's steps on the low preset).
+- **Fingers** (the user, 2026-12-24; a browser only): a pinch or the wheel makes a part larger (`CAM.k / u / v`, a crop of the picture:
+  `setViewOffset`), one finger or the mouse on an empty place drags it, two taps on nothing go near and back. A finger presses
+  when it is lifted, so that a drag presses nothing. Touch screens get the low preset at pixel ratio 2.
 - On the low preset the view does not lean after the pointer (it would draw both layers every frame).
 - `soot()` in order from the bottom up: a raised part's soft shadow first, then what stands on it.
 - `Object.assign` on a three material must not get `color: 0x…` (it replaces the Color object): use `colorNode`.
@@ -118,7 +126,22 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20`, `?hour=`, `?rel=`.
 - Terrain is not known to the flight: beside mountains it comes down the usual profile.
 
+## The weather
+- Not a report but what is likely there on that day: a function of place and time only, the same for the flight, the map
+  and the controllers; nothing of it is kept. Pressure wanders (`eddy`), the wind blows round it (`round`), rain comes where it
+  is low as often as the climate says, storms are born in squares of a degree, drift, live ≤ 2.5 h.
+- `S.rough`, `S.veil`, `S.wet`, `S.ice`, `S.storm` every 4 s. **Rough air shakes only what is shown** (js/main.js `shake`):
+  the flown state stays smooth, so that steps of any length end alike.
+- `around()` in js/flight.js, every 30 s in the air: a storm within 110 miles on the way is flown round by a point `DEVL` /
+  `DEVR` (kind `round`); not under 7000 ft, not within 75 miles of landing, not while a hand steers. `runway()`: once, 60 – 120 miles out.
+- Lightning borrows the night's flood lamp (`LIGHT.flash`): one light more would cost every frame.
+- The radar sweeps ray by ray (`ND.radar`); rain shows only from below FL 260.
+- On the low preset the sun moves in steps of a tenth of a second: each step draws the still layer.
+- On the stand: `st.load` is what the tanks are filled to; `st.rest` how long before the next flight is chosen (`CFG.rest`).
+
 ## Testing
+- `tests/webgpu.spec.js` runs on real WebGPU (project `webgpu`, headed under xvfb, hence `--init` in tools/test.ps1: without it
+  `xvfb-run` hangs for ever); everything else on WebGL 2.
 - `tools/test.ps1` (Docker, volume `flightlevel-node-modules`, port 8785); sheets: `-c tools/preview.config.js [-g name]` → `review/`.
 - Preview server: launch config `flight-level`, port 8783. Other sessions test on this PC too: no Docker run while anybody measures frames.
 - Speed: `perfReport(60)` in the console. Targets: UHD 770 low 30 fps, RTX 5080 high a steady 60.

@@ -57,7 +57,8 @@ for (const [from, to] of [
     // nobody speaks before the last has done, no word is missing
     for (let i = 1; i < L.length; i++) expect(L[i].ms).toBeGreaterThan(L[i - 1].ms);
     expect(text.filter(t => /undefined|NaN|null|  /.test(t))).toEqual([]);
-    expect(text.filter(t => !/^[A-Z0-9 .,'\-]+$/.test(t))).toEqual([]);
+    // (what is said has no colon; a written report may)
+    expect(L.filter(l => !(l.who === 'note' ? /^[A-Z0-9 .,:'\-]+$/ : /^[A-Z0-9 .,'\-]+$/).test(l.text))).toEqual([]);
     // a voice frequency is one of the air band; far out over the sea it is short wave
     for (const l of L.filter(l => l.who === 'head')) {
       const [, mhz, hf] = /([\d.]+)( HF)?$/.exec(l.text);

@@ -44,6 +44,10 @@ body {
   padding: 14px 16px;
   border-radius: 8px;
   background: rgba(20, 20, 19, 0.94);
+  box-sizing: border-box;
+  max-width: calc(100% - 20px);
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
   border: 1px solid #45433c;
 }
 #settings .h {

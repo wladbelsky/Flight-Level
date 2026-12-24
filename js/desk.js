@@ -18,7 +18,7 @@ const DESK = {
   ndMode: 2,
   ndRange: 0,
   ndSet: null, // the phase of flight in which one chose the range oneself
-  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: false, TERR: true },
+  layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: true, TERR: true },
   on: {}, // the lamps of the autopilot's strip
   navBy: 'crew', // who tunes the receiver: crew | hand
   baroBy: 'crew', // … and sets the altimeter
@@ -250,12 +250,15 @@ const DESK = {
   keep() {
     const o = {};
     for (const k of this.KEPT) o[k] = this[k];
+    // (before stage 8 the radar's button did nothing: what was kept of it then does not count)
+    o.wxr = 1;
     return o;
   },
   take(o) {
     if (!o) return;
     for (const k of this.KEPT) if (typeof o[k] === typeof this[k] && k !== 'layers') this[k] = o[k];
-    for (const l in this.layers) if (o.layers && typeof o.layers[l] === 'boolean') this.layers[l] = o.layers[l];
+    for (const l in this.layers)
+      if (o.layers && typeof o.layers[l] === 'boolean' && (l !== 'WXR' || o.wxr)) this.layers[l] = o.layers[l];
     this.lightAt = clamp(this.lightAt | 0, 0, 6);
     this.ndMode = clamp(this.ndMode | 0, 0, 3);
     if (!PAGES.ALL[this.page]) this.page = 'LOG';

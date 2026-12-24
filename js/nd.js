@@ -2,7 +2,7 @@
 /* The map screen: the module (tube, knobs, buttons) and its drawing. `draw(S, D)` a few times a second: the rose, the
    route, what lies round it, near an airport its runways, close up its taxiways. The ground under it all (coasts, borders,
    airways, terrain) is a picture of its own, north up, drawn anew only when the aeroplane has moved on (`under`). The
-   weather comes with stage 8. */
+   weather radar (`radar`) sweeps from side to side and paints what it meets, green, yellow, red. */
 
 const ND = {
   W: 1280,
@@ -377,6 +377,110 @@ const ND = {
     L.forEach(([t, c], i) => this.text(t, 26, 210 + i * 38, 30, c));
   },
 
+  /* ---------- the weather radar ---------- */
+  /* A picture north up round the aeroplane, renewed ray by ray as the aerial swings: 90 degrees to either side of the
+     nose and back in some seconds */
+  WX: { cv: null, SIZE: 1400, WIDE: 90, RAY: 2.5, RATE: 48, at: -90, way: 1, t: 0, key: '' },
+  radar(S, px, range) {
+    const X = this.WX,
+      { lat, lon, ms } = FLY.st,
+      M = X.SIZE / 2,
+      key = range + '|' + WEATHER.mood;
+    if (!X.cv) {
+      X.cv = KIT.canvas(X.SIZE, X.SIZE);
+      X.g = X.cv.getContext('2d');
+    }
+    // the storms as they stand now, looked for once a second or two; the rain's own field beside them
+    if (key !== X.key || Math.abs(T - X.looked) > 2) {
+      X.looked = T;
+      const c = Math.cos(lat * DEG) * 60;
+      X.list = WEATHER.storms(lat, lon, range * 1.1, ms).map(s => ({
+        x: wrap(s.lon - lon + 180, 360) * c - 180 * c,
+        y: (s.lat - lat) * 60,
+        r: s.r,
+        f: s.force,
+        n: s.id % 1000,
+      }));
+    }
+    let todo = (T - X.t) * X.RATE;
+    X.t = T;
+    if (key !== X.key || todo > 180 || todo < 0) {
+      // another range: the whole of it at once
+      X.key = key;
+      X.g.clearRect(0, 0, X.SIZE, X.SIZE);
+      X.at = -X.WIDE;
+      X.way = 1;
+      todo = 2 * X.WIDE;
+    }
+    const rays = Math.floor((X.left = (X.left || 0) + todo) / X.RAY);
+    X.left -= rays * X.RAY;
+    for (let i = 0; i < rays; i++) {
+      this.ray(S.trueHdg + X.at, M, px, range);
+      X.at += X.way * X.RAY;
+      if (Math.abs(X.at) > X.WIDE) {
+        X.way = -X.way;
+        X.at = clamp(X.at, -X.WIDE, X.WIDE);
+      }
+    }
+    return X.cv;
+  },
+  GATES: 36,
+  ray(brg, M, px, range) {
+    const X = this.WX,
+      g = X.g,
+      { lat, lon, ms } = FLY.st,
+      a0 = (brg - X.RAY * 0.56 - 90) * DEG,
+      a1 = (brg + X.RAY * 0.56 - 90) * DEG,
+      sx = Math.sin(brg * DEG),
+      cy = Math.cos(brg * DEG),
+      far = Math.min(M, range * px * 1.02),
+      c = Math.cos(lat * DEG) * 60,
+      step = range / this.GATES,
+      low = 1 - smoothstep(17000, 26000, FLY.S.alt);
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    g.moveTo(M, M);
+    g.arc(M, M, M, a0, a1);
+    g.fill();
+    g.globalCompositeOperation = 'source-over';
+    let rain = 0;
+    for (let k = 0; k < this.GATES; k++) {
+      const d = (k + 0.5) * step,
+        x = d * sx,
+        y = d * cy;
+      // rain lies wide and soft, and low: from high up the beam goes over it
+      if (k % 2 === 0) {
+        const la = clamp(lat + y / 60, -89, 89),
+          lo = lon + x / c,
+          w = low > 0 ? WEATHER.sky(la, lo, ms).rain : 0;
+        rain = w > 0.2 ? low * (0.08 + 0.3 * w + 0.12 * WEATHER.field(la, lo, ms, 28, 3, 9)) : 0;
+      }
+      // the ragged edge is the storm's own: the same however often it is painted
+      let e = 0;
+      for (const s of X.list) {
+        const dx = x - s.x,
+          dy = y - s.y,
+          q = Math.hypot(dx, dy) / s.r;
+        if (q > 1.5) continue;
+        const an = Math.atan2(dx, dy),
+          rag = 1 + 0.17 * Math.sin(an * 3 + s.n) + 0.11 * Math.sin(an * 5 + s.n * 1.7);
+        e = Math.max(e, s.f * (1.25 - q / rag));
+      }
+      // (the heaviest of it is yellow, never red)
+      const wide = rain > e;
+      e = Math.max(e, Math.min(rain, 0.5));
+      if (e < 0.2) continue;
+      g.fillStyle = e > 0.72 ? '#e0261c' : e > 0.44 ? '#e8c51e' : '#1fa73a';
+      // (thinner than a storm: the route and the names stay readable over it)
+      g.globalAlpha = wide ? 0.42 : 1;
+      g.beginPath();
+      g.arc(M, M, Math.min(far, (d + step * 0.53) * px), a0, a1);
+      g.arc(M, M, Math.max(0, (d - step * 0.53) * px), a1, a0, true);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  },
+
   /* ---------- an airfield: its runways to scale, near by its taxiways, stands and the way it is taxied ---------- */
   field(apt, at, px, close) {
     const g = this.g,
@@ -524,6 +628,10 @@ const ND = {
       g.translate(cx, cy);
       g.rotate(-up * DEG);
       if (!close) g.drawImage(B.cv, d * Math.sin(a) - this.BASE / 2, -d * Math.cos(a) - this.BASE / 2);
+      if (!close && !plan && D.layers.WXR && S.ra > 0) {
+        const X = this.radar(S, px, range);
+        g.drawImage(X, -X.width / 2, -X.height / 2);
+      }
       g.restore();
     }
     g.strokeStyle = g.fillStyle = C.ink;

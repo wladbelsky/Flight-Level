@@ -9,6 +9,6 @@ $root = Split-Path -Parent $PSScriptRoot
 $seed = if ($env:SEED) { $env:SEED } else { '1' }
 $quoted = $args | ForEach-Object { "'" + ($_ -replace "'", "'''") + "'" }   # passed to bash as single-quoted words
 # (the packages are installed anew only when package-lock.json has changed)
-$cmd = 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund --loglevel=error && cp package-lock.json node_modules/.lock; }; npx playwright test ' + ($quoted -join ' ')
-docker run --rm --ipc=host -e RUN=$PID -e SEED=$seed -e SHOT=$env:SHOT -e NPM_CONFIG_UPDATE_NOTIFIER=false -v "${root}:/work" -v flightlevel-node-modules:/work/node_modules -w /work $image bash -c $cmd
+$cmd = 'cmp -s package-lock.json node_modules/.lock || { npm ci --no-audit --no-fund --loglevel=error && cp package-lock.json node_modules/.lock; }; xvfb-run -a npx playwright test ' + ($quoted -join ' ')
+docker run --rm --init --ipc=host -e RUN=$PID -e SEED=$seed -e SHOT=$env:SHOT -e NPM_CONFIG_UPDATE_NOTIFIER=false -v "${root}:/work" -v flightlevel-node-modules:/work/node_modules -w /work $image bash -c $cmd
 exit $LASTEXITCODE

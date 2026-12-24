@@ -52,6 +52,16 @@ const PROP = {
   handback: v => {
     CFG.handBack = clamp(+v || 0, 0, 120) * 60;
   },
+  turnround: v => {
+    CFG.rest = clamp(+v || 10, 1, 120) * 60;
+  },
+  weather: v => {
+    WEATHER.mood = ['calm', 'stormy'].includes(v) ? v : 'climate';
+  },
+  daytime: v => {
+    // (an hour in the address goes before it)
+    if (!URLQ.has('hour')) CFG.hour = { day: 13, evening: 18.35, night: 1 }[v] ?? null;
+  },
   parallax: v => {
     CFG.parallax = !!v;
   },
@@ -107,14 +117,16 @@ function initRenderer() {
     canvas: document.getElementById('c'),
     antialias: false,
     powerPreference: 'high-performance',
-    forceWebGL: URLQ.get('gl') === 'webgl2',
+    forceWebGL: WATCH.webgl,
     trackTimestamp: GPU.timing,
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, CFG.dpr));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  WATCH.attach(renderer);
   scene = new THREE.Scene();
+
   renderer.setClearColor(0x000000, 0);
   camera = new THREE.PerspectiveCamera(CAM.FOV, 16 / 9, 20, 600);
   CAM.still = camera.clone();
@@ -140,7 +152,8 @@ function initPipeline() {
   PIPE.rp = new THREE.RenderPipeline(renderer);
   let out = vec4(PIPE.live.rgb.add(PIPE.still.rgb.mul(hold(PIPE.live.a, 0, 1).mul(PIPE.still.a).oneMinus())), 1);
   // the glow round lit things: a lamp, a screen by night
-  if (!CFG.low && CFG.perf.bloom !== false) out = out.add(THREE.bloom(out, 0.16, 0.5, 0.75));
+  PIPE.glow = !CFG.low && CFG.perf.bloom !== false && !WATCH.noBloom;
+  if (PIPE.glow) out = out.add(THREE.bloom(out, 0.16, 0.5, 0.75));
   PIPE.rp.outputNode = out;
 }
 /* the only place a frame is drawn (the tests' harness uses it too) */
@@ -180,10 +193,54 @@ const CAM = {
       c.aspect = w / h;
       c.near = this.d - 30;
       c.far = this.d + 60;
+    }
+    // (turned on its side, a telephone has another view)
+    const was = this.w > 0 && this.shape();
+    this.w = w;
+    this.h = h;
+    if (was !== this.shape()) this.take();
+
+    PANEL.BREAKERS.fit((high * (w / h)) / 2);
+    this.crop();
+    this.place();
+  },
+  /* A part of the picture made larger (in a browser: fingers, the wheel): `k` times, its middle at u, v of the whole.
+     A crop, not a step nearer: nothing is seen from another side, and a click finds its way by the same matrices */
+  k: 1,
+  u: 0.5,
+  v: 0.5,
+  MOST: 6,
+  crop() {
+    const { w, h } = this,
+      half = 0.5 / this.k;
+    this.u = clamp(this.u, half, 1 - half);
+    this.v = clamp(this.v, half, 1 - half);
+    for (const c of [camera, this.still, this.live]) {
+      if (this.k > 1.001) c.setViewOffset(w, h, (this.u - half) * w, (this.v - half) * h, w / this.k, h / this.k);
+      else c.clearViewOffset();
       c.updateProjectionMatrix();
     }
-    PANEL.BREAKERS.fit((high * (w / h)) / 2);
-    this.place();
+    PIPE.stale = dirty = true;
+  },
+  /* `k` times, so that what lay under the page's point x0, y0 comes to lie under x, y */
+  zoom(k, x0, y0, x = x0, y = y0) {
+    const { w, h } = this,
+      u = this.u + (x0 / w - 0.5) / this.k,
+      v = this.v + (y0 / h - 0.5) / this.k;
+    this.k = clamp(k, 1, this.MOST);
+    this.u = u - (x / w - 0.5) / this.k;
+    this.v = v - (y / h - 0.5) / this.k;
+    this.crop();
+  },
+  /* the part looked at is kept, for this shape of the window */
+  shape: () => (CAM.w > CAM.h ? 'viewWide' : 'viewTall'),
+  keep() {
+    if (!CFG.we && !SAVE.off) STORE.set(this.shape(), { k: this.k, u: this.u, v: this.v });
+  },
+  take() {
+    const o = CFG.we || SAVE.off ? null : STORE.get(this.shape()),
+      ok = o && [o.k, o.u, o.v].every(Number.isFinite);
+    [this.k, this.u, this.v] = ok ? [clamp(o.k, 1, this.MOST), o.u, o.v] : [1, 0.5, 0.5];
   },
   place() {
     for (const c of [camera, this.still, this.live]) {
@@ -246,24 +303,47 @@ const HAND = {
   init() {
     const el = document.getElementById('c');
     addEventListener('pointermove', e => {
-      CAM.px = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
-      CAM.py = clamp(1 - (e.clientY / innerHeight) * 2, -1, 1);
+      if (e.pointerType !== 'touch') {
+        CAM.px = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
+        CAM.py = clamp(1 - (e.clientY / innerHeight) * 2, -1, 1);
+      }
+      if (this.move(e)) return;
       el.style.cursor = DECK.find(CAM.through(e.clientX, e.clientY)) ? 'pointer' : 'default';
     });
     el.addEventListener('pointerdown', e => {
       if (e.button) return;
       const at = CAM.through(e.clientX, e.clientY),
-        hit = DECK.find(at);
+        hit = DECK.find(at),
+        touch = e.pointerType === 'touch' && !CFG.we;
+      if (!CFG.we) this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+      if (this.fingers.size > 1) {
+        // two fingers: the picture is taken hold of, nothing is pressed
+        this.drag = true;
+        this.let();
+        return;
+      }
+      this.drag = false;
       if (!hit) return;
       const d = hit.kind === 'knob' ? (at(hit.z)[0] < hit.x ? -1 : 1) : 0;
-      this.held = { hit, d, t: 0, n: 0 };
+      // (a finger may be about to drag: what it touches is pressed when it is lifted, or a knob when it stays)
+      this.held = { hit, d, t: 0, n: 0, wait: touch };
       if (hit.kind === 'key') hit.it.goal = 1;
-      if (hit.kind === 'knob') DESK.turn(hit.id, d);
-      else DESK.press(hit.id);
+      if (!touch) this.act(this.held);
     });
-    const up = () => {
-      if (this.held && this.held.hit.kind === 'key') this.held.hit.it.goal = 0;
-      this.held = null;
+    const up = e => {
+      const h = this.held,
+        f = e && this.fingers.get(e.pointerId);
+      if (h && h.wait && f && !this.drag && e.type === 'pointerup') this.act(h);
+      // two taps on nothing: near, and back
+      if (f && !h && !this.drag && e.type === 'pointerup') {
+        const t = performance.now();
+        if (t - this.tap < 350) CAM.zoom(CAM.k > 1.2 ? 1 : 2.6, e.clientX, e.clientY);
+        this.tap = t - this.tap < 350 ? -1e9 : t;
+      }
+      if (e && e.pointerId !== undefined) this.fingers.delete(e.pointerId);
+      else this.fingers.clear();
+      this.let();
+      if (f && this.drag) CAM.keep();
     };
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
@@ -273,9 +353,11 @@ const HAND = {
       'wheel',
       e => {
         const hit = DECK.find(CAM.through(e.clientX, e.clientY));
-        if (!hit || hit.kind !== 'knob') return;
         e.preventDefault();
-        DESK.turn(hit.id, e.deltaY < 0 ? 1 : -1);
+        // over a knob it turns it, anywhere else (and with Ctrl: a touchpad's pinch) it brings the panel nearer
+        if (hit && hit.kind === 'knob' && !e.ctrlKey) return void DESK.turn(hit.id, e.deltaY < 0 ? 1 : -1);
+        CAM.zoom(CAM.k * Math.exp(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+        CAM.keep();
       },
       { passive: false }
     );
@@ -291,11 +373,53 @@ const HAND = {
       DESK.press(k.id);
     });
   },
+  fingers: new Map(), // the pointers that are down in a browser: id → { x, y, x0, y0 }
+  drag: false,
+  tap: -1e9,
+  act({ hit, d }) {
+    if (hit.kind === 'knob') DESK.turn(hit.id, d);
+    else DESK.press(hit.id);
+  },
+  let() {
+    if (this.held && this.held.hit.kind === 'key') this.held.hit.it.goal = 0;
+    this.held = null;
+  },
+  /* a finger, two, or the mouse on an empty place move the picture; → do they */
+  FREE: 9, // px a finger may tremble
+  move(e) {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) return false;
+    const { x, y } = f,
+      far = Math.hypot(e.clientX - f.x0, e.clientY - f.y0) > this.FREE;
+    if (!this.drag) {
+      if (!far || (this.held && !this.held.wait)) return false;
+      this.drag = true;
+      this.let();
+    }
+    f.x = e.clientX;
+    f.y = e.clientY;
+    if (this.fingers.size === 2) {
+      const o = [...this.fingers.values()].find(q => q !== f),
+        was = Math.hypot(x - o.x, y - o.y),
+        now = Math.hypot(f.x - o.x, f.y - o.y);
+      CAM.zoom(
+        (CAM.k * Math.max(20, now)) / Math.max(20, was),
+        (x + o.x) / 2,
+        (y + o.y) / 2,
+        (f.x + o.x) / 2,
+        (f.y + o.y) / 2
+      );
+    } else if (this.fingers.size === 1) CAM.zoom(CAM.k, x, y, f.x, f.y);
+    return true;
+  },
   /* a knob held goes on, quicker and quicker */
   step(dt) {
     const h = this.held;
     if (!h || h.hit.kind !== 'knob' || h.hit.it.stops) return;
     h.t += dt;
+    // (a finger that has stayed: it turns after all)
+    if (h.t > this.AFTER) h.wait = false;
+
     while (h.t > this.AFTER + h.n * this.EVERY) {
       h.n++;
       for (let i = h.n > 60 ? 10 : h.n > 20 ? 3 : 1; i--;) DESK.turn(h.hit.id, h.d);
@@ -340,6 +464,12 @@ const LOG = {
     for (const l of ATIS.tick(FLY)) this.add(l);
   },
 };
+/* on the stand, before a flight is chosen by itself: how long still, on the terminal's lowest line */
+function countdown() {
+  const s = FLY.S.rest;
+  if (s === null || s === undefined) return '';
+  return s >= 60 ? `AUTO FLIGHT IN ${Math.ceil(s / 60)} MIN` : `AUTO FLIGHT IN ${Math.ceil(s)} S`;
+}
 /* faster than time only high up, so that a take-off and a landing are seen as they are */
 function pace() {
   const S = FLY.S;
@@ -417,7 +547,9 @@ function follow(dt) {
   FLY.st.auto = DESK.autoNext;
   FLY.st.span = PAGES.SPAN[CFG.span];
   LOG.take();
+  FLY.st.rest = CFG.rest;
   S.near = st.togo < ROUTE.FINAL;
+  shake(S, dt);
   if (S.gs > 4 && S.ra === 0) {
     // the joints of the concrete
     const k = Math.min(1, S.gs / 90);
@@ -430,14 +562,19 @@ function follow(dt) {
   const flying = S.ra > 0,
     off = Math.abs(S.alt - S.level);
   LAMPS.set('altalert', flying && S.phase === 'CLIMB' && off < 900 && off > 200 ? 0.85 : 0);
-  LAMPS.set('seatbelt', S.phase !== 'PARK' && S.alt < 10000 + st.ground ? 0.75 : 0);
+  LAMPS.set('seatbelt', S.phase !== 'PARK' && (S.alt < 10000 + st.ground || SHAKE.belts > 0) ? 0.75 : 0);
+  LAMPS.set('turb', flying && SHAKE.belts > 0 ? 0.85 : 0);
+  LAMPS.set('ice', flying && S.ice ? 0.85 : 0);
   LAMPS.set('landlt', (flying || S.phase === 'TAKEOFF' || S.phase === 'ROLLOUT') && S.ra < 10000 ? 0.75 : 0);
-  LAMPS.set('doors', S.phase === 'PARK' && (!st.to || st.wait > 8) ? 0.85 : 0);
+  LAMPS.set('doors', S.phase === 'PARK' && (!st.to || st.wait > 8 || st.load > st.fuel) ? 0.85 : 0);
   LAMPS.set('fuellow', st.fuel < 2600 ? 0.85 : 0);
   LAMPS.set('hyd', st.run[0] + st.run[1] === 0 ? 0.7 : 0);
   LAMPS.set('brakes', S.phase === 'TAKEOFF' || S.phase === 'FLARE' ? 0.8 : 0);
   // (a page of numbers is written anew every second or two; what is typed at once)
-  if (DESK.page !== 'LOG' && T - DESK.wrote > 1.5) DESK.cduDirty = true;
+  if ((DESK.page !== 'LOG' || S.rest !== null || DESK.counted) && T - DESK.wrote > 1.5) {
+    DESK.counted = S.rest !== null;
+    DESK.cduDirty = true;
+  }
   if (DESK.cduDirty) {
     DESK.cduDirty = false;
     DESK.wrote = T;
@@ -448,24 +585,68 @@ function follow(dt) {
       ...p,
       page: DESK.leaf + 1 + '/' + p.n,
       pad: DESK.pad,
-      note: DESK.note,
+      note: DESK.note || (DESK.pad || DESK.pend ? '' : countdown()),
       ask: DESK.pend && DESK.pend.say,
     });
   }
 }
 
+/* Rough air: the aeroplane rocks, the needles tremble. Only what is shown shakes: the flight itself is flown smoothly,
+   so that a step of any length ends in the same place. */
+const SHAKE = { k: 0, belts: 0 };
+function shake(S, dt) {
+  const want = S.ra > 0 ? S.rough : 0;
+  SHAKE.k += (want - SHAKE.k) * (1 - Math.exp(-dt / 2.5));
+  // (the signs stay on some minutes after the last bump)
+  SHAKE.belts = want > 0.42 ? 240 : Math.max(0, SHAKE.belts - dt);
+  // it comes in gusts
+  const k = Math.max(0, SHAKE.k - 0.06) * (0.45 + 0.55 * Math.sin(T * 0.37) * Math.sin(T * 0.23 + 1)),
+    n = (a, b) => Math.sin(T * a + b) * 0.6 + Math.sin(T * a * 1.73 + b * 2.1) * 0.4;
+  if (Math.abs(k) < 0.004) return;
+  S.roll += 7.5 * k * n(1.35, 0);
+  S.pitch += 2.6 * k * n(1.9, 2);
+  S.ias = Math.max(0, S.ias + 11 * k * n(1.1, 4) + 3 * k * n(6.1, 1));
+  S.vs += 1250 * k * n(1.5, 3);
+  S.alt += 38 * k * n(0.8, 5);
+  S.slip += 0.6 * k * n(2.3, 1);
+  S.turn += 1.3 * k * n(1.35, 1.2);
+}
+/* a thunderstorm not far off by night: now and then its light falls in by a side window, in two or three strokes */
+const BOLTS = { next: 4, t: 9, side: 1, k: 1 };
+function lightning(dt) {
+  const s = FLY.S.storm,
+    b = BOLTS;
+  b.t += dt;
+  if (s && s.nm < 40 && s.force > 0.3 && (b.next -= dt) < 0) {
+    b.next = 2 + Math.random() * 16 * (1.3 - s.force) + s.nm * 0.15;
+    b.t = 0;
+    b.side = Math.sin((NAV.bearing(FLY.st.lat, FLY.st.lon, s.lat, s.lon) - FLY.st.hdg) * DEG) < 0 ? -1 : 1;
+    b.k = clamp(1.2 - s.nm / 45, 0.2, 1) * (0.5 + 0.5 * Math.random());
+  }
+  const t = b.t,
+    f = (at, len) => (t < at || t > at + len ? 0 : 1 - (t - at) / len),
+    k = t > 0.8 ? 0 : b.k * Math.max(f(0, 0.1), 0.7 * f(0.16, 0.08), f(0.3, 0.34));
+  if (LIGHT.flash(k, b.side)) dirty = DECK.still = true;
+}
+
 /* the light: the sun as it stands where the aeroplane is, on its heading; ?hour=, ?rel= hold it (tests, sheets) */
-function lightNow() {
+const VEIL = { k: null };
+function lightNow(dt = 0) {
   let el, rel;
+  const S = FLY.S;
   if (CFG.hour === null) {
     const s = SUN.at(FLY.st.ms, FLY.st.lat, FLY.st.lon);
-    el = s.el;
+    // (from high up one sees beyond the horizon: the sun sets later)
+    el = s.el + 0.0177 * Math.sqrt(Math.max(0, S.alt));
     rel = wrap(s.az - FLY.st.hdg, 360);
   } else {
     el = -Math.cos(((CFG.hour - 0.8) / 24) * TAU) * 52 + 8;
     rel = URLQ.has('rel') ? +URLQ.get('rel') : 122;
   }
-  if (LIGHT.set({ el, rel })) dirty = DECK.still = true;
+  // the clouds come and go within some seconds
+  VEIL.k = VEIL.k === null || !dt ? S.veil : VEIL.k + (S.veil - VEIL.k) * (1 - Math.exp(-dt / 5));
+  if (LIGHT.set({ el, rel, roll: S.ra > 0 ? S.roll : 0, pitch: S.ra > 0 ? S.pitch : 0, veil: VEIL.k }))
+    dirty = DECK.still = true;
 }
 
 /* ---------- the frame ---------- */
@@ -482,7 +663,8 @@ function step(dt) {
   dirty = true;
 }
 /* the hands of the dials move all the time: their shadows are drawn anew as often as this (s) */
-const SHADOW = { every: 1 / 15, at: 0 };
+const SHADOW = { every: 1 / 15, at: 0 },
+  SUNNY = { at: 0 };
 
 /* The frame limit: Wallpaper Engine's own, else 60 — 30 on the low preset — and ?fps= to measure (0: none). In a
    browser a whole number of the screen's frames when that is near the limit (the frames stay even). From Fishy. */
@@ -537,7 +719,12 @@ function frame(ms) {
   if (gap > 0.3) SAVE.away(gap - dt);
   const t0 = performance.now();
   for (let t = dt; t > 1e-6; t -= 0.05) step(Math.min(0.05, t));
-  lightNow();
+  // (on the low preset the sun moves in steps, so that the still layer is not drawn every frame of a turn)
+  if (!CFG.low || T - SUNNY.at > 0.1 || T < SUNNY.at) {
+    lightNow(T - SUNNY.at);
+    SUNNY.at = T;
+  }
+  lightning(dt);
   if (CAM.update(dt)) dirty = true;
   if (LIGHT.sun.visible && T - SHADOW.at > SHADOW.every) {
     SHADOW.at = T;
@@ -547,6 +734,7 @@ function frame(ms) {
   if (dirty) {
     dirty = false;
     renderFrame();
+    WATCH.tick();
   }
   PERF.sample(ms, t1 - t0, performance.now() - t1);
   GPU.read(ms);
@@ -653,6 +841,9 @@ async function init() {
     addEventListener('pagehide', () => SAVE.put());
     document.addEventListener('visibilitychange', () => document.hidden && SAVE.put());
     await warm();
+    // (a refused shader: the page is on its way to WebGL 2)
+    if (await WATCH.checked()) return;
+
     shadersReady = true;
     document.getElementById('splash').classList.add('off');
     // (?noloop: the tests draw their own frames)
@@ -663,7 +854,12 @@ async function init() {
       });
   } catch (e) {
     console.error('the wallpaper could not start', e);
-    document.querySelector('#splash .s').textContent = 'NO WEBGPU / WEBGL 2 — CANNOT RENDER';
+    if (WATCH.failed(e)) return;
+    // what it was, so that it can be told: a missing WebGL 2 is only one of the reasons
+    const gl = document.createElement('canvas').getContext('webgl2');
+    document.querySelector('#splash .s').textContent = gl
+      ? 'COULD NOT START: ' + String((e && e.message) || e).slice(0, 200)
+      : 'NO WEBGPU / WEBGL 2 — CANNOT RENDER';
   }
 }
 

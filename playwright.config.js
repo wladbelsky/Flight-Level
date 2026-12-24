@@ -22,6 +22,27 @@ module.exports = defineConfig({
       args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     },
   },
+  /* tests/webgpu.spec.js on real WebGPU (SwiftShader through Vulkan), as Wallpaper Engine and telephones have it: a headed
+     Chromium, a headless one drops its device — so the suite runs under `xvfb-run -a` */
+  projects: [
+    { name: 'webgl2', testIgnore: /webgpu\.spec\.js/ },
+    {
+      name: 'webgpu',
+      testMatch: /webgpu\.spec\.js/,
+      use: {
+        headless: false,
+        launchOptions: {
+          args: [
+            '--enable-unsafe-webgpu',
+            '--enable-features=Vulkan',
+            '--use-vulkan=swiftshader',
+            '--use-webgpu-adapter=swiftshader',
+            '--disable-vulkan-surface',
+          ],
+        },
+      },
+    },
+  ],
   webServer: {
     command: 'node tests/support/serve.js 8785',
     url: 'http://127.0.0.1:8785/index.html',

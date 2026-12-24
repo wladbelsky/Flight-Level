@@ -5,7 +5,15 @@ const fs = require('fs'),
 const root = path.resolve(__dirname, '..', '..', 'js');
 
 module.exports = function load(...files) {
-  const names = { 'data/nav': ['DATA_APT', 'DATA_AWY', 'DATA_VAR'], navdb: ['NAV'], route: ['ROUTE'] },
+  // (the air needs the weather, the weather the climates)
+  if (files.includes('air') && !files.includes('weather'))
+    files.splice(files.indexOf('air'), 0, 'data/climate', 'weather');
+  const names = {
+      'data/nav': ['DATA_APT', 'DATA_AWY', 'DATA_VAR'],
+      'data/climate': ['DATA_CLIMATE'],
+      navdb: ['NAV'],
+      route: ['ROUTE'],
+    },
     ctx = vm.createContext({ atob, console }),
     take = files.flatMap(f => names[f] || [f.toUpperCase()]),
     code = files

@@ -86,13 +86,14 @@ test('the log is paged backwards, the newest first', async ({ wp }) => {
   const old = (await page(wp)).rows;
   expect(old).not.toEqual(new1);
   await press(wp, 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV', 'fnPREV');
-  expect((await page(wp)).rows[0]).toMatch(/ALMATY DELIVERY/);
+  // (the tanks are filled first)
+  expect((await page(wp)).rows[0]).toMatch(/FUELLING TO/);
 });
 
 test('a setting changed on the panel stands over Wallpaper Engine’s, till that is changed', async ({ wp, page: p }) => {
   await wp.boot({ we: true });
   await wp.eval(() => __t.props({ timescale: '1', autonext: true }));
-  await press(wp, 'fnSETUP', 'lskL2', 'lskL3');
+  await press(wp, 'fnSETUP', 'lskL2', 'fnNEXT', 'lskL1');
   expect(await wp.eval(() => [CFG.timeScale, DESK.autoNext])).toEqual([5, false]);
   await p.reload();
   await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
@@ -244,4 +245,35 @@ test('the gear lever answers a hand in the air, and the crew sets it right', asy
   expect(await wp.eval(() => [FLY.st.gear, DESK.note])).toEqual([1, '']);
   await wp.sim(50);
   expect(await wp.eval(() => FLY.st.gear)).toBeLessThan(0.5);
+});
+
+test('on the stand the terminal counts down to the flight it chooses itself', async ({ wp }) => {
+  await wp.boot({ we: true, query: 'from=UAAA' });
+  await wp.eval(() => {
+    __t.props({ autonext: true, turnround: '20' });
+    DESK.autoNext = FLY.st.auto = true;
+    FLY.st.wait = 754;
+  });
+  const note = () => wp.eval(() => (__t.sim(2), CDU.last.note));
+  expect(await note()).toBe('AUTO FLIGHT IN 13 MIN');
+  await wp.eval(() => (FLY.st.wait = 42));
+  expect(await note()).toMatch(/^AUTO FLIGHT IN 4[01] S$/);
+  expect(await wp.eval(() => FLY.st.rest)).toBe(1200);
+  // typed over it, what is typed stands there; without AUTO NEXT there is nothing to count
+  await press(wp, 'kU');
+  expect(await note()).toBe('');
+  await press(wp, 'kDEL', 'fnAUTONEXT');
+  expect(await note()).toBe('');
+});
+
+test('weather and light are set on SETUP; the weather is told on PROG', async ({ wp }) => {
+  await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
+  await press(wp, 'fnSETUP', 'lskL3');
+  expect(await wp.eval(() => WEATHER.mood)).toBe('calm');
+  await press(wp, 'lskL3');
+  expect(await wp.eval(() => WEATHER.mood)).toBe('stormy');
+  await press(wp, 'fnPROG', 'fnNEXT');
+  const p = await page(wp);
+  expect(p.rows.length).toBe(5);
+  expect(p.rows.join(' ')).not.toMatch(/undefined|NaN/);
 });

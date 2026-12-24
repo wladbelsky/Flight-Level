@@ -58,6 +58,7 @@ const CFG = {
   call: 'TANGENT 417', // our callsign
   metric: false, // heights in metres on the altimeter and in the altitude window
   handBack: 600, // s: how long one's own numbers steer untouched (0: till they are given back)
+  rest: 600, // s on the stand before the next flight is chosen by itself
   timeScale: 1, // how many times faster than time it flies, high up
   samples: 4,
   dpr: 2,
@@ -94,8 +95,10 @@ function weakGPU(n) {
 /* the preset is known before the renderer is made: ?q=, else what was kept (a change of it reloads the page) */
 CFG.quality = URLQ.get('q') || STORE.get('quality') || 'auto';
 CFG.gpu = gpuName();
-CFG.low = CFG.quality === 'low' || (CFG.quality === 'auto' && weakGPU(CFG.gpu));
-if (CFG.low) CFG.dpr = 1;
+/* a telephone or a tablet: fingers, and many small pixels */
+CFG.touch = matchMedia('(pointer: coarse)').matches;
+CFG.low = CFG.quality === 'low' || (CFG.quality === 'auto' && (CFG.touch || weakGPU(CFG.gpu)));
+if (CFG.low) CFG.dpr = CFG.touch ? 2 : 1;
 if (URLQ.has('aa')) CFG.samples = +URLQ.get('aa') || 0;
 if (URLQ.has('hour')) CFG.hour = +URLQ.get('hour');
 if (URLQ.has('ts')) CFG.timeScale = clamp(+URLQ.get('ts') || 1, 1, 60);

@@ -117,6 +117,30 @@ const ATC = (() => {
         talk(e.ms, ...at(a, 'G'), `RECLEARED TO ${city(b)} VIA ${fixOf(f.st.route.pts)}`, `RECLEARED TO ${city(b)}`);
       },
       THEN: e => put(e.ms, 'note', `NEXT FLIGHT: ${e.to}`),
+      REST: e => put(e.ms, 'note', `NEXT FLIGHT IN ${Math.max(1, Math.round(e.sec / 60))} MIN`),
+      FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
+      FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
+      ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),
+      AROUND(e) {
+        put(e.ms, 'us', `${call.split(' ').pop()}, REQUEST ${e.nm} MILES ${e.side} OF TRACK DUE WEATHER`);
+        put(e.ms, 'atc', `${call}, DEVIATION ${e.side} APPROVED, REPORT CLEAR OF WEATHER`);
+      },
+      WXCLEAR(e) {
+        put(e.ms, 'us', `${call.split(' ').pop()}, CLEAR OF WEATHER`);
+        put(e.ms, 'atc', `${call}, ROGER, PROCEED DIRECT ${e.name}`);
+      },
+      RUNWAY(e, f) {
+        const b = NAV.find(e.to),
+          w = AIR.wind(b.lat, b.lon, b.elev, e.ms);
+        talk(
+          e.ms,
+          '',
+          '',
+          `RUNWAY CHANGE AT ${city(b)}, WIND ${three(NAV.magnetic(w.dir, b.lat, b.lon))} DEGREES ${Math.round(w.kt)} KNOTS, EXPECT ILS RWY ${e.arr}`,
+          `EXPECT ILS ${e.arr}`,
+          1
+        );
+      },
       REFUSED: e => put(e.ms, 'note', `${e.to}: ${e.why}`),
       PUSH(e, f) {
         const a = NAV.find(f.st.route.from);
@@ -333,6 +357,15 @@ const ATC = (() => {
             );
           }
         }
+      }
+      // the weather there, as it is told on its frequency
+      if (t.togo < 130 && once('wx', t.trip)) {
+        const r = WEATHER.report(b, ms);
+        put(
+          ms,
+          'note',
+          `${b.icao} WEATHER: WIND ${three(NAV.magnetic(r.wind.dir, b.lat, b.lon))} DEGREES ${Math.round(r.wind.kt)} KNOTS, ${r.words}, ${r.t} C, ${press(b, r.qnh)}`
+        );
       }
       if (t.togo < 55 && t.phase === 'DESCENT' && once('app', t.trip)) arrive(ms, f, b);
       if (t.togo < 9.5 && t.phase === 'APPROACH' && once('tower', t.trip)) {

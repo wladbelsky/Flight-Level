@@ -17,7 +17,8 @@ const FLIGHT = (() => {
     BANK = 25,
     SPARE = 11000, // kg of fuel beyond what the flight needs
     HANDS = 600, // s: a hand's number stands so long untouched, then the plan is flown again
-    TURNROUND = 60; // s on the stand before the next flight is thought of
+    TURNROUND = 600, // s on the stand before the next flight is chosen by itself (`st.rest`: another time)
+    RADAR = 110; // nm: how far ahead storms are looked for
   const near = (x, y, d) => (x < y ? Math.min(y, x + d) : Math.max(y, x - d)),
     hold = (x, a, b) => (x < a ? a : x > b ? b : x),
     stream = seed => () => {
@@ -83,7 +84,8 @@ const FLIGHT = (() => {
       turnRate = 0,
       fd = [0, 0],
       wind = { dir: 0, kt: 0 },
-      lastWind = -1e12;
+      lastWind = -1e12,
+      sky = { veil: 0, wet: 0, ice: 0, rough: 0, near: null };
     const apt = code => NAV.find(code),
       A = () => apt(st.at),
       rnd = k => stream(st.seed * 7919 + st.trip * 104729 + k * 31)();
@@ -187,9 +189,14 @@ const FLIGHT = (() => {
       st.leg = 1;
       st.togo = r.nm;
       if (!moving) {
-        // (and some more, for a change of mind on the way)
-        st.fuel = Math.max(9000, Math.min(PLANE.TANKS, PLANE.MOST - st.kg, fuel + SPARE));
-        st.wait = Math.min(st.wait, o.quick ? 1 : 25);
+        // (and some more, for a change of mind on the way; what is in the tanks already stays there)
+        st.load = Math.max(st.fuel, 9000, Math.min(PLANE.TANKS, PLANE.MOST - st.kg, fuel + SPARE));
+        // it runs in faster than at a real stand: in some forty seconds
+        const need = st.load - st.fuel;
+        st.pump = Math.max(250, need / 40);
+        if (o.quick) st.fuel = st.load;
+        st.wait = o.quick ? Math.min(st.wait, 1) : Math.max(25, need / st.pump + 12);
+        if (need > 100) say('FUEL', { kg: st.load });
       }
       say(moving ? 'CHANGE' : 'ROUTE', { to: b.icao, text: r.text });
       return '';
@@ -243,8 +250,12 @@ const FLIGHT = (() => {
         e = b.ends.find(e => e.id === id);
       if (!e) return 'NOT IN DATA BASE';
       if (id === st.route.arr) return 'ALREADY SET';
-      if (AIRBORNE.includes(st.phase)) return st.togo < 40 ? 'TOO LATE' : reroute(b, e);
-      return ['PARK', 'PUSH', 'TAXI'].includes(st.phase) ? plan(b, e) : 'TOO LATE';
+      let why = 'TOO LATE';
+      if (AIRBORNE.includes(st.phase)) why = st.togo < 40 ? why : reroute(b, e);
+      else if (['PARK', 'PUSH', 'TAXI'].includes(st.phase)) why = plan(b, e);
+      // (one's own choice stands, whatever the wind does)
+      if (!why) st.route.picked = true;
+      return why;
     }
     /* the route's points still ahead: { i, name, via, crs (magnetic), nm (from the one before), togo, ft, ms } */
     function legs() {
@@ -333,6 +344,7 @@ const FLIGHT = (() => {
         if (len - al > lead) break;
         st.leg++;
         say('PASS', { name: b.name });
+        if (b.kind === 'round') say('WXCLEAR', { name: c.name });
         [a, b] = [b, c];
         [x, al] = NAV.offWay(st.lat, st.lon, a.lat, a.lon, b.lat, b.lon);
         len = b.nm - a.nm;
@@ -460,6 +472,77 @@ const FLIGHT = (() => {
       const top = st.route.level * 100;
       phase(profile(st.togo, e) < st.alt + 300 ? 'DESCENT' : st.alt < top - 300 ? 'CLIMB' : 'CRUISE');
     }
+    /* ---------- the weather on the way ---------- */
+    const CLEAR = 8; // nm kept from a storm's edge
+    /* how a way of points leads past the storms, as they will stand when it gets there:
+       → { in: how many of its places (every 4 nm) lie too near one, at: the first of them, s: that storm, brg } */
+    function past(pts, list, off) {
+      const out = { in: 0, at: -1, s: null, brg: 0 },
+        gs = Math.max(250, st.gs);
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k - 1],
+          b = pts[k];
+        if (a.nm > RADAR) break;
+        const brg = NAV.bearing(a.lat, a.lon, b.lat, b.lon);
+        for (let d = Math.ceil(a.nm / 4) * 4; d < Math.min(b.nm, RADAR); d += 4) {
+          const [la, lo] = NAV.onward(a.lat, a.lon, brg, d - a.nm);
+          for (const s of list) {
+            const [p, q] = WEATHER.place(s.s, st.ms + (d / gs) * 3600e3);
+            if (NAV.dist(la, lo, p, q) > s.r + off) continue;
+            if (!out.in) Object.assign(out, { at: d, s, brg, p, q });
+            out.in++;
+            break;
+          }
+        }
+      }
+      return out;
+    }
+    /* a storm on the way is flown round, on the side that costs less; with no way round it goes through */
+    function around() {
+      if ((st.ap && (st.ap.hdg !== null || st.ap.vert)) || st.togo < 75) return;
+      if (st.alt - st.ground < 7000 || st.ms - (st.rounded || 0) < 200e3) return;
+      const top = Math.max(st.alt, st.phase === 'CLIMB' ? Math.min(st.route.level * 100, st.alt + 15000) : 0),
+        list = WEATHER.storms(st.lat, st.lon, RADAR + 90, st.ms).filter(s => s.force > 0.25 && s.top > top - 1500);
+      if (!list.length) return;
+      const P = st.route.pts,
+        now = through(P.slice(st.leg)),
+        hit = past(now, list, CLEAR - 4);
+      if (!hit.in || hit.at < 8) return;
+      const rest = P.slice(st.leg).filter(p => p.kind !== 'round'),
+        nm0 = now[now.length - 1].nm;
+      let best = null,
+        least = hit.in * 12 * 0.75;
+      for (const side of [-1, 1])
+        for (const off of [0, 10, 25, 45, 70]) {
+          const wide = hit.s.r + CLEAR + 3 + off,
+            [lat, lon] = NAV.onward(hit.p, hit.q, hit.brg + 90 * side, wide),
+            turn = Math.abs(NAV.turn(st.track, NAV.bearing(st.lat, st.lon, lat, lon)));
+          if (turn > 80) continue;
+          // back on to the route at the first point that is well past it (never past the approach's first)
+          const far = NAV.dist(st.lat, st.lon, lat, lon) + wide * 0.7 + 8,
+            i = rest.findIndex((p, k) => k >= rest.length - 3 || NAV.dist(st.lat, st.lon, p.lat, p.lon) > far),
+            pts = through([{ name: side < 0 ? 'DEVL' : 'DEVR', lat, lon, via: '', kind: 'round' }, ...rest.slice(i)]),
+            cost = pts[pts.length - 1].nm - nm0 + 12 * past(pts, list, CLEAR).in;
+          if (cost < least) [best, least] = [{ pts, side, wide }, cost];
+        }
+      st.rounded = st.ms;
+      if (!best || onward(best.pts, {}, '')) return;
+      // how far off the way that takes it, as it is asked for: in fives
+      const x = NAV.offWay(best.pts[1].lat, best.pts[1].lon, now[0].lat, now[0].lon, now[1].lat, now[1].lon)[0];
+      say('AROUND', { side: best.side < 0 ? 'LEFT' : 'RIGHT', nm: Math.max(5, Math.round(Math.abs(x) / 5) * 5) });
+    }
+    /* the wind there may have turned since the runway was chosen: once, some way out, it is looked at again */
+    function runway() {
+      if (st.togo > 120 || st.togo < 60 || st.turned === st.trip || st.route.picked) return;
+      if (st.ap && (st.ap.hdg !== null || st.ap.vert)) return;
+      st.turned = st.trip;
+      const { b, arr } = ends(),
+        w = AIR.wind(b.lat, b.lon, b.elev, st.ms),
+        nose = e => w.kt * Math.cos((w.dir - e.brg) * RAD),
+        e = ROUTE.runway(b, w);
+      if (e && e !== arr && nose(arr) < -5) reroute(b, e, 'RUNWAY');
+    }
+
     /* what takes the hand off the knobs */
     function guard(dt) {
       const ap = st.ap;
@@ -555,12 +638,24 @@ const FLIGHT = (() => {
     const DO = {
       PARK(dt) {
         st.tas = 0;
+        // the tanks are filled while the flight is made ready
+        if (st.load > st.fuel) {
+          st.fuel = Math.min(st.load, st.fuel + (st.pump || 500) * dt);
+          if (st.fuel >= st.load) say('FUELLED', { kg: st.fuel });
+        }
+        if (
+          !st.to &&
+          !st.then &&
+          st.auto &&
+          ((st.t <= dt + 1e-9 && st.wait > 90) || (st.wait > 60 && st.wait - dt <= 60))
+        )
+          say('REST', { sec: st.wait });
         st.wait -= dt;
         for (const i of [0, 1]) {
           st.run[i] = Math.max(0, st.run[i] - dt / 22);
           st.n1[i] = PLANE.IDLE.ground * st.run[i];
         }
-        if (st.wait > 0) return;
+        if (st.wait > 0 || (st.to && st.load > st.fuel)) return;
         if (!st.to && st.then) {
           const to = st.then,
             why = plan(apt(to));
@@ -840,7 +935,7 @@ const FLIGHT = (() => {
           st.at = st.to;
           st.to = null;
           if (!st.seen.includes(st.at)) st.seen.push(st.at);
-          st.wait = o.quick ? 2 : TURNROUND;
+          st.wait = o.quick ? 2 : st.then ? 45 : (st.rest ?? TURNROUND);
           st.gs = 0;
           park();
           phase('PARK');
@@ -925,6 +1020,13 @@ const FLIGHT = (() => {
       S.qnh = st.alt > 10000 && !ground ? 1013.25 : st.qnh;
       S.trueHdg = st.hdg;
       S.ap = st.ap;
+      S.veil = sky.veil;
+      S.wet = sky.wet;
+      S.ice = sky.ice;
+      S.rough = sky.rough;
+      S.storm = sky.near;
+      // s till the next flight is chosen by itself (null: it is not)
+      S.rest = st.phase === 'PARK' && !st.to && !st.then && st.auto ? Math.max(0, st.wait) : null;
       // the height it goes to: the cruise, then where the glide path is met
 
       S.level =
@@ -986,6 +1088,18 @@ const FLIGHT = (() => {
         // the pressure at the airport it is nearest to
         const a = st.route && st.togo !== undefined && st.togo < st.route.nm / 2 && st.to ? ends().b : A();
         st.qnh = AIR.qnh(a.lat, a.lon, st.ms);
+        sky = WEATHER.here(st.lat, st.lon, st.alt, st.ms, st.ground ?? st.alt);
+        if (AIRBORNE.includes(st.phase)) {
+          if (sky.rough > 0.42 && !(st.ms - st.bumped < 900e3)) {
+            st.bumped = st.ms;
+            say('ROUGH', { how: sky.rough });
+          }
+          if (!(Math.abs(st.ms - st.watched) < 30e3)) {
+            st.watched = st.ms;
+            around();
+            runway();
+          }
+        }
       }
       if (st.ap) guard(dt);
       DO[st.phase](dt);
@@ -1012,6 +1126,7 @@ const FLIGHT = (() => {
     }
     if (!o.st) park();
     wind = AIR.wind(st.lat, st.lon, st.alt, st.ms);
+    sky = WEATHER.here(st.lat, st.lon, st.alt, st.ms, st.ground ?? st.alt);
     st.qnh = st.qnh || AIR.qnh(st.lat, st.lon, st.ms);
     show();
     /* miles along the route: where it will be level, where it will go down → [[name, nm], …] still ahead */

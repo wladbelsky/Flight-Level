@@ -156,24 +156,26 @@ const PAGES = (() => {
           });
         return {
           title: 'PROGRESS',
-          n: 1,
-          rows: [
-            { ...row('TO', L[0]), c: 'm' },
-            L[1] ? row('NEXT', L[1]) : { label: 'NEXT', l: '----', c: 'd' },
-            { ...row('DEST', end), l: st.to },
-            {
-              label: 'WIND',
-              m: 'TOP OF DESCENT',
-              l: `${String(S.wind[0]).padStart(3, '0')}°/${S.wind[1]}`,
-              r: down && S.ra > 0 ? Math.round(down - done) + ' NM' : '----',
-            },
-            {
-              label: 'FUEL',
-              m: 'AT DEST',
-              l: (st.fuel / 1000).toFixed(1) + ' T',
-              r: S.ra > 0 ? Math.max(0, (st.fuel - burn) / 1000).toFixed(1) + ' T' : '----',
-            },
-          ],
+          n: 2,
+          rows: DESK.leaf
+            ? wx()
+            : [
+                { ...row('TO', L[0]), c: 'm' },
+                L[1] ? row('NEXT', L[1]) : { label: 'NEXT', l: '----', c: 'd' },
+                { ...row('DEST', end), l: st.to },
+                {
+                  label: 'WIND',
+                  m: 'TOP OF DESCENT',
+                  l: `${String(S.wind[0]).padStart(3, '0')}°/${S.wind[1]}`,
+                  r: down && S.ra > 0 ? Math.round(down - done) + ' NM' : '----',
+                },
+                {
+                  label: 'FUEL',
+                  m: 'AT DEST',
+                  l: (st.fuel / 1000).toFixed(1) + ' T',
+                  r: S.ra > 0 ? Math.max(0, (st.fuel - burn) / 1000).toFixed(1) + ' T' : '----',
+                },
+              ],
         };
       },
     },
@@ -197,55 +199,98 @@ const PAGES = (() => {
     SETUP: {
       show: () => ({
         title: 'SETUP',
-        n: 2,
-        rows: DESK.leaf
-          ? [
-              { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
-              {
-                label: 'ALTIMETER SET BY',
-                m: 'QNH HERE',
-                l: '<' + DESK.baroBy.toUpperCase(),
-                r: String(Math.round(FLY.st.qnh)),
-              },
-              { label: 'RECEIVER TUNED BY', m: 'NAV 1', l: '<' + DESK.navBy.toUpperCase(), r: DESK.nav.toFixed(2) },
-              {
-                label: 'MY NUMBERS STEER FOR',
-                l: '<' + (CFG.handBack ? CFG.handBack / 60 + ' MIN' : 'AS LONG AS SET'),
-              },
-              { label: 'MINIMUMS', m: 'KNOB ON RADIO ALT', l: DESK.dh + ' FT' },
-            ]
-          : [
-              { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
-              {
-                label: 'FLIGHT SPEED',
-                m: 'ABOVE FL100',
-                l: '<' + (CFG.timeScale === 1 ? 'REAL TIME' : CFG.timeScale + ' TIMES'),
-              },
-              { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
-              { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
-              { label: 'FLIES WHILE CLOSED', m: 'UP TO', l: '<' + (CFG.maxAway ? CFG.maxAway + ' H' : 'NO') },
-            ],
+        n: 3,
+        rows: [
+          [
+            { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
+            {
+              label: 'FLIGHT SPEED',
+              m: 'ABOVE FL100',
+              l: '<' + (CFG.timeScale === 1 ? 'REAL TIME' : CFG.timeScale + ' TIMES'),
+            },
+            {
+              label: 'WEATHER',
+              l: '<' + { climate: 'BY CLIMATE', calm: 'ALWAYS CALM', stormy: 'MANY STORMS' }[WEATHER.mood],
+            },
+            { label: 'LIGHT', l: '<' + { sun: 'BY THE SUN', day: 'DAY', evening: 'EVENING', night: 'NIGHT' }[light()] },
+            { label: 'FLIES WHILE CLOSED', m: 'UP TO', l: '<' + (CFG.maxAway ? CFG.maxAway + ' H' : 'NO') },
+          ],
+          [
+            { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
+            { label: 'CHOSEN AFTER', m: 'ON THE STAND', l: '<' + CFG.rest / 60 + ' MIN' },
+            { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
+          ],
+          [
+            { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
+            {
+              label: 'ALTIMETER SET BY',
+              m: 'QNH HERE',
+              l: '<' + DESK.baroBy.toUpperCase(),
+              r: String(Math.round(FLY.st.qnh)),
+            },
+            { label: 'RECEIVER TUNED BY', m: 'NAV 1', l: '<' + DESK.navBy.toUpperCase(), r: DESK.nav.toFixed(2) },
+            {
+              label: 'MY NUMBERS STEER FOR',
+              l: '<' + (CFG.handBack ? CFG.handBack / 60 + ' MIN' : 'AS LONG AS SET'),
+            },
+            { label: 'MINIMUMS', m: 'KNOB ON RADIO ALT', l: DESK.dh + ' FT' },
+          ],
+        ][DESK.leaf],
       }),
       key(side, i) {
         const other = x => (x === 'crew' ? 'hand' : 'crew');
-        if (DESK.leaf) {
+        if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
           else if (i === 1) DESK.baroBy = other(DESK.baroBy);
           else if (i === 2) DESK.navBy = other(DESK.navBy);
           else if (i === 3) choose('handback', next(['5', '10', '30', '0'], String(CFG.handBack / 60)));
-          return;
-        }
-        if (i === 0) {
+        } else if (DESK.leaf === 1) {
+          if (i === 0) choose('autonext', !DESK.autoNext);
+          else if (i === 1) choose('turnround', next(['2', '5', '10', '20', '40', '60'], String(CFG.rest / 60)));
+          else if (i === 2) choose('nextspan', next(Object.keys(SPAN), CFG.span));
+        } else if (i === 0) {
           // (what is typed becomes the callsign; nothing typed: how it is done)
           if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');
           choose('callsign', DESK.pad.trim());
           DESK.pad = '';
         } else if (i === 1) choose('timescale', next(['1', '5', '20', '60'], String(CFG.timeScale)));
-        else if (i === 2) choose('autonext', !DESK.autoNext);
-        else if (i === 3) choose('nextspan', next(Object.keys(SPAN), CFG.span));
+        else if (i === 2) choose('weather', next(['climate', 'calm', 'stormy'], WEATHER.mood));
+        else if (i === 3) choose('daytime', next(['sun', 'day', 'evening', 'night'], light()));
         else if (i === 4) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
       },
     },
   };
+  /* the weather: where it goes, where it came from, here */
+  function wx() {
+    const st = FLY.st,
+      S = FLY.S,
+      at = (what, code) => {
+        const a = NAV.find(code),
+          r = WEATHER.report(a, st.ms),
+          d = Math.round(NAV.magnetic(r.wind.dir, a.lat, a.lon)) || 360;
+        return [
+          { label: `${what} ${code}`, m: 'QNH ' + r.qnh, l: r.words, r: r.t + ' C' },
+          { label: 'WIND', l: `${String(d).padStart(3, '0')}°/${Math.round(r.wind.kt)}` },
+        ];
+      },
+      s = S.storm || WEATHER.storms(st.lat, st.lon, 160, st.ms)[0];
+    return [
+      ...at('DEST', st.to),
+      ...at('FROM', st.route.from),
+      s
+        ? {
+            label: 'NEAREST STORM',
+            m: 'TOP',
+            l: `${Math.round(s.nm)} NM ${String(Math.round(NAV.magnetic(NAV.bearing(st.lat, st.lon, s.lat, s.lon), st.lat, st.lon)) || 360).padStart(3, '0')}°`,
+            r: 'FL' + Math.round(s.top / 1000) * 10,
+            c: 'a',
+          }
+        : { label: 'STORMS', l: 'NONE WITHIN 160 NM' },
+    ];
+  }
+  /* which light is held (the property `daytime`) */
+  function light() {
+    return { 13: 'day', 18.35: 'evening', 1: 'night' }[CFG.hour] || 'sun';
+  }
   return { ALL, SPAN, LEAF, hhmm };
 })();
