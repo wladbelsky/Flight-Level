@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Flight Level's mark: the attitude ball in a climbing turn, in the panel's grey-beige. `-g icons` of tools/preview.spec.js draws icons/*.png
+       from this file, with square corners: a system cuts its own (all that matters lies within the middle 80 %) -->
+  <defs>
+    <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+    <clipPath id="ball"><circle cx="32" cy="32" r="20.5"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6fa8"/><stop offset="1" stop-color="#6cabd6"/></linearGradient>
+    <linearGradient id="earth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a30"/><stop offset="1" stop-color="#4b2e18"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a39c8a"/><stop offset="1" stop-color="#7d7768"/></linearGradient>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="url(#face)"/>
+    <circle cx="32" cy="32.8" r="24.6" fill="#000" opacity=".28"/>
+    <circle cx="32" cy="32" r="24" fill="#1a1a18"/>
+    <g clip-path="url(#ball)">
+      <g transform="rotate(-20 32 32) translate(0 4)">
+        <rect x="-10" y="-20" width="84" height="52" fill="url(#sky)"/>
+        <rect x="-10" y="32" width="84" height="52" fill="url(#earth)"/>
+        <path d="M-10 32H74" stroke="#fff" stroke-width="1.8"/>
+        <path d="M26 24H38M28.5 40H35.5" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </g>
+    <path d="M14.5 32H23.5V35.5M49.5 32H40.5V35.5" fill="none" stroke="#1a1a18" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M14.5 32H23.5V35.5M49.5 32H40.5V35.5" fill="none" stroke="#ffb02e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="2.2" fill="#ffb02e" stroke="#1a1a18" stroke-width="1"/>
+    <path d="M32 9.300L29.4 13.800H34.600Z" fill="#ffb02e"/>
+  </g>
+</svg>

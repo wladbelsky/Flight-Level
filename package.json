@@ -5,7 +5,7 @@
   "description": "Automated tests and tooling for the Flight Level wallpaper (the wallpaper itself has no build step)",
   "scripts": {
     "test": "playwright test",
-    "format": "prettier --write --log-level=warn \"js/**/*.js\" \"tests/**/*.js\" \"tools/**/*.js\" playwright.config.js",
+    "format": "prettier --write --log-level=warn \"js/**/*.js\" \"tests/**/*.js\" \"tools/**/*.js\" playwright.config.js sw.js",
     "three": "bash tools/build_three.sh"
   },
   "devDependencies": {

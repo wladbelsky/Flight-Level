@@ -50,13 +50,16 @@ Third plan (the user, 2026-12-24, out of nine ideas):
     A paper sticker INOP on what does not work (seen and wanted by the user, 2026-12-24): matt paper by a shader, fibres, a little crumpled, no gleam; the trial that was
     accepted: `data_src/tmp/sticker/sticker.spec.js`. It must be drawn in **both** layers: LIVE hides the hands, STILL takes the glass's gleam away.
 
+20. **Installed as an app** (the user, 2026-12-25; a browser only) — done (accepted 2026-12-25): `js/app.js`, `sw.js`, `manifest.webmanifest`, `favicon.svg` → `icons/`
+    (`-g icons`); the button in the drawer; opens without a network after one visit. Not on localhost nor in tests unless `?app`.
+
 ## Layout (the sketch the user approved)
 Autopilot strip on top · left: speed, attitude, altitude over turn, compass, vertical speed · right: the map · below:
 engines (N1, EGT) and gear on the left, the terminal's log in the middle, its keys on the right.
 
 ## Stack
 - Plain JS, `'use strict'` classic scripts sharing **global** scope, no build step. three.js r187 (`js/three.min.js`,
-  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → voice → sound → breakers → alarm → checks → trouble → music → techlog → desk → pages → save → transfer → properties → settings → main`.
+  WebGPURenderer + TSL, WebGL 2 behind it). Order: `data/font → data/nav → data/land → data/terrain → data/climate → sun → core → watch → navdb → route → chart → weather → air → plane → taxi → events → logbook → flight → traffic → atc → radio → kit → controls → dials → dials-fly → dials-sys → mcp → nd → cdu → panel → light → voice → sound → breakers → alarm → checks → trouble → music → techlog → desk → pages → save → transfer → properties → settings → app → main`.
 - 1 unit = 1 cm of the panel; +X right, +Y up, +Z to the pilot; the main panel's face is z = 0.
 
 | File | Contents |
@@ -100,12 +103,13 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/techlog.js` | `TECH`: the technical log (in `BOOK.st.tech`): `fail(k)`, `placard(k)`, `mend(entry)`, `hear`, `tick`; `PLACARD`: the paper stickers INOP |
 | `js/desk.js` | `DESK`: everything set by hand: `turn(id, d)`, `press(id)`, `type(c)` |
 | `js/light.js` | `LIGHT.set({ el, rel, roll, pitch, veil })`, `flash(k, side)`: the sun through side windows, the room metal and glass mirror, the night's flood |
+| `js/app.js`, `sw.js` | `APP`: the page installed as an app, on the web only; the worker keeps `?v=N` files for good, takes everything else from the network first |
 | `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `OWNER` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=68`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=69`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view

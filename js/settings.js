@@ -67,6 +67,14 @@ const SETTINGS = (() => {
       .filter(([k, d]) => d.type !== 'color' && k !== 'here')
       .sort((a, b) => a[1].order - b[1].order);
     panel.innerHTML = '<div class="h">Settings</div>';
+    // (the browser's offer to install the page as an app, as long as it stands: js/app.js)
+    const app = Object.assign(document.createElement('button'), {
+      id: 'app-install',
+      textContent: 'Install as an app',
+    });
+    app.onclick = () => APP.install();
+    (APP.told = () => (app.hidden = !APP.ask))();
+    panel.append(app);
     if (SOUND.allowed) sound(panel);
     for (const [k, d] of rows) {
       const row = document.createElement('label'),

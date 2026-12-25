@@ -50,6 +50,8 @@ or take the autopilot's knobs in your own hands.
 - **Wallpaper Engine**: copy the folder into `…/wallpaper_engine/projects/myprojects/`, or open `project.json` with the editor.
 - **A browser**: the [hosted page](https://wladbelsky.github.io/Flight-Level/), or `python tools/serve.py 8783` and
   http://127.0.0.1:8783. On a telephone: two fingers zoom, one drags, two taps go near and back.
+- **As an app**: on the hosted page, the gear → *Install as an app* (Chrome, Edge), or the browser's own menu; on an iPhone *Share → Add to
+  Home Screen*. It opens in a window of its own and, after one visit, without a network.
 
 ## How to use it
 Everything is a click: Wallpaper Engine passes no keys to a wallpaper. In a browser the keyboard and the wheel work too.

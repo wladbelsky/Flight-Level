@@ -496,3 +496,14 @@ for (const [name, width, height] of [
     });
     await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 60000 });
   });
+
+/* icons/*.png from favicon.svg, with square corners (each system cuts its own) */
+test('icons', async ({ page }) => {
+  const root = path.resolve(__dirname, '..'),
+    svg = fs.readFileSync(path.join(root, 'favicon.svg'), 'utf8').replace(' rx="14"', '');
+  for (const n of [192, 512]) {
+    await page.setViewportSize({ width: n, height: n });
+    await page.setContent(`<style>body{margin:0}svg{display:block;width:${n}px;height:${n}px}</style>${svg}`);
+    await page.screenshot({ path: path.join(root, 'icons', `icon-${n}.png`) });
+  }
+});

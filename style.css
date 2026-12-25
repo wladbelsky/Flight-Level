@@ -61,6 +61,20 @@ body {
   gap: 12px;
   padding: 6px 0;
 }
+#app-install {
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 9px;
+  border: 1px solid #6b6656;
+  border-radius: 6px;
+  background: #35332c;
+  color: #ffb02e;
+  font: inherit;
+  cursor: pointer;
+}
+#app-install[hidden] {
+  display: none;
+}
 /* the start: a radar screen seen from near, its middle in the lower right corner. Only transforms and opacity move: these go
    on while the page is busy making its shaders */
 #splash {

@@ -77,7 +77,11 @@ test('no statement is hidden behind a line comment', () => {
 test('every script is formatted as tools/format.ps1 leaves it', async () => {
   const prettier = require('prettier'),
     dirs = ['js', 'tests', 'tests/support', 'tools'],
-    files = [...dirs.flatMap(d => fs.readdirSync(path.join(root, d)).map(f => d + '/' + f)), 'playwright.config.js'],
+    files = [
+      ...dirs.flatMap(d => fs.readdirSync(path.join(root, d)).map(f => d + '/' + f)),
+      'playwright.config.js',
+      'sw.js',
+    ],
     bad = [];
   for (const f of files.filter(f => f.endsWith('.js'))) {
     const file = path.join(root, f);
