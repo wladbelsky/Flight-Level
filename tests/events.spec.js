@@ -22,13 +22,8 @@ const stream = seed => () => {
 };
 
 /* a flight with this fate, flown to the end and watched; `each(f)` every second */
-function fly(
-  from,
-  to,
-  fate,
-  { each = () => {}, seed = 3, ms = Date.UTC(2026, 11, 24, 6), often = 'usual', pack = 1 } = {}
-) {
-  const f = FLIGHT.create({ at: from, ms, seed, auto: false, wait: 1, quick: true, often, pack }),
+function fly(from, to, fate, { each = () => {}, seed = 3, ms = Date.UTC(2026, 11, 24, 6), often = 'usual' } = {}) {
+  const f = FLIGHT.create({ at: from, ms, seed, auto: false, wait: 1, quick: true, often }),
     w = ATC.create({ call: 'TANGENT 417' }),
     ev = [],
     said = [],
@@ -279,8 +274,6 @@ for (let part = 0; part < 4; part++)
       if (d < 120 || d > 1300) continue;
       const r = fly(a.icao, b.icao, null, {
         often: 'often',
-        // (every other one with its way made shorter)
-        pack: [1, 20, 1, 60][n % 4],
         seed: SEED * 100 + part * 50 + n,
         ms: Date.UTC(2026, 9, 1) + (part * 16 + n) * 11.3 * 3600e3,
       });

@@ -84,7 +84,7 @@ test('five days of flying: nothing that is kept grows without end', async ({ wp 
       })),
     days = d =>
       wp.eval(d => {
-        CFG.pack = 60;
+        CFG.span = 'short';
         CFG.often = 'often';
         CFG.rest = 120;
         for (let i = 0; i < d * 86400; i += 2) {

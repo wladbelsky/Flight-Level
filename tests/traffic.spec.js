@@ -83,7 +83,7 @@ test('at an airport they land on the runway in use, one after another, and leave
 
 test('a flight heard: the others are spoken to as they fly, our own words are never cut into', () => {
   const { TRAFFIC, NAV, FLIGHT, ATC } = P(),
-    f = FLIGHT.create({ at: 'EGLL', ms: NOON, seed: 3, wait: 0, often: 'never', pack: 1 }),
+    f = FLIGHT.create({ at: 'EGLL', ms: NOON, seed: 3, wait: 0, often: 'never' }),
     atc = ATC.create({ call: 'TANGENT 417' }),
     W = TRAFFIC.create(),
     lines = [];

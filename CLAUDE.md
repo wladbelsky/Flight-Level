@@ -6,7 +6,7 @@ Reply to the user in Russian; code, docs and commits stay English. Sibling proje
 
 ## Decisions (user, 2026-12-23)
 - A mixed cockpit of the 80s–90s: round dials, a map screen, a terminal with keys. The layout is the sketch in "Layout".
-- Real 3D parts seen straight on; only the panel, no windscreen. Real time; the way at cruise can be made shorter (the user, 2026-12-24: not the time faster).
+- Real 3D parts seen straight on; only the panel, no windscreen. Real time, and nothing goes faster (the user, 2026-12-26: the shortened cruise of 2026-12-24 is taken out again).
 - The autopilot's knobs really steer, and the route takes over again. AUTO NEXT chooses the next airport; it can be off.
 - In: sun and night lighting, weather, rare events, a logbook. Sound last, in a browser only.
 - **GPLv3**, so that the real airways of FlightGear's data (Robin A. Peel, GPL v2 or later, cycle 2013.10) may be used.
@@ -109,7 +109,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=72`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=73`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -172,7 +172,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The panel: a knob sets a window (`DESK.mine`, 45 s), its button lets it steer (`DESK.mode`), then the knob steers at once.
 - `S.src` says what the compass shows (js/main.js `receive`): LNAV; VOR with the map at VOR; ILS near the runway or at APP.
   Localizers' channels are made up (`RADIO.ils`): the tables have none.
-- Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?ts=20` (`CFG.pack`), `?hour=`, `?rel=`.
+- Address: `?from=UAAA&to=UACC&seed=3&ahead=1500` (seconds flown before the first picture), `?hour=`, `?rel=`.
 - Terrain is not known to the flight: beside mountains it comes down the usual profile.
 
 ## The weather
@@ -188,20 +188,20 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - On the low preset the sun moves in steps of a tenth of a second: each step draws the still layer.
 - On the stand: `st.load` is what the tanks are filled to; `st.rest` how long before the next flight is chosen (`CFG.rest`).
 
-## The way made shorter (the user, 2026-12-24: not the time)
-- `CFG.pack` (the property is still called `timescale`), `st.pack`: at cruise a mile counts for 5, 20 or 60. Time, sun, hands,
-  speech, the climb and the descent stay as they are; only `travel()` takes the aeroplane on along the route's line,
-  `st.k` times as far just now (`packed`): it swells after the climb and dies away before the top of descent, a hold or a hand
-  on the heading or height. Fuel and the logbook's miles go by the miles, its hours by the clock. London – New York: 7:15 full, 2:03, 1:05, 0:53.
-- `lasts(nm)`: how long the way ahead takes (climb, shortened cruise, way down): all arrival times come from it.
+## How long it takes
+- Everything is in real time from the first mile to the last (the user, 2026-12-26). There was a setting that made the cruise 5, 20 or 60 times shorter: gone, do not bring it back.
+- `lasts(nm)`: how long the way ahead takes (climb, cruise, way down): all arrival times come from it. It reckons with the winds of the places at the hour
+  it comes there (`winds`, anew every minute; the user, 2026-12-26), with the climb its mass allows (`rising`), with the speed the cruise is made for, and with the real speeds of the way down (`falling`, `LAST`).
+  Measured, 96 flights: told at the start of the cruise wrong by half a minute as a rule, 5 minutes at worst (with the wind as it is now: 27 on long ways, 113 at worst).
 - **At cruise nothing stands quite still** (the user, 2026-12-24): js/main.js `sway`, only shown, each hand's movement following from another's;
   the light does not follow it on the low preset (it would draw the still layer).
 
 ## A flight as a timer (stage 12)
-- `FLY.timer(min)`: chooses an airport by reckoning (`least`, `takes`), so that there is something to give and to take; `st.due` the minute. `aim()` every
-  3 s: `st.aim` how many times shorter the cruise is, `st.trim` 0.8 … 1.6 for climb and descent till 13 nm out (`FINE`). Too early: it waits on the stand.
+- `FLY.timer(min)`: chooses an airport by reckoning (`least`, `takes`), so that there is something to give and to take; `st.due` the minute. The airport
+  is as far as the time takes in truth. `aim()` every 3 s: `st.trim`, what is still amiss: the ground goes by 0.8 … 1.6 times as fast in climb and descent till 13 nm out (`FINE`),
+  0.87 … 1.15 at cruise (`trimmed`; on no other flight). As a rule 1.0 from an hour on; flights of 25 – 40 minutes need more. Too early: it waits on the stand.
   Nothing happens on such a flight (`st.fate`). A go-around, another airport end it (`late`, TIMEOFF).
-- Measured, 133 flights of 25 – 60 minutes: half within 21 s, nine of ten within a minute, worst 2 minutes; a tenth refused with "AT LEAST … MINUTES FROM HERE".
+- Measured, 125 flights of 25 – 180 minutes: half within 10 s, nine of ten within 32 s, worst 2:17; of 25 minutes ten of 24 refused with "AT LEAST … MINUTES FROM HERE", from an hour on none.
 - `lasts` has truer speeds on the way down since: all arrival times gained by it.
 
 ## The other aeroplanes (stage 13)
@@ -259,7 +259,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - **Elsewhere** (`divert(why)`): CLOSED, ILL, FOG. Where it was going is kept in `st.back`: the next flight goes there by itself.
 - The flare differs from landing to landing (`hand`): that is what the marks in the book live on; the sink is told against the runway's slope.
 - Pages of BOOK: `DESK.view`. A key beside an airport of its list puts the code into the entry line (the user, 2026-12-26).
-- PROG, DEST: the miles and the time still to go (the user, 2026-12-26); `legs()` reckons with the wind as it is now, so on a long way it may be minutes off; none once landed.
+- PROG, DEST: the miles and the time still to go (the user, 2026-12-26); none once landed.
 
 ## Sound (stage 11)
 - **A browser only**, never Wallpaper Engine nor the tests (`SOUND.allowed`; `?sound=1|0` is an order). It waits for the first click.

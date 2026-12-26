@@ -69,7 +69,6 @@ const CFG = {
   bass: false, // … and its bass in the needles
   traffic: 'all', // the other aeroplanes: none | map | all (on the radio as well)
   often: 'usual', // how often something happens on a flight (js/events.js)
-  pack: 1, // at cruise the way is made so many times shorter (js/flight.js: `st.pack`); time stays as it is
   samples: 4,
   dpr: 2,
   perf: STORE.get('perf') || {},
@@ -113,4 +112,3 @@ if (URLQ.has('aa')) CFG.samples = +URLQ.get('aa') || 0;
 if (URLQ.has('hour')) CFG.hour = +URLQ.get('hour');
 // (an address that says where to begin: a flight on which nothing happens, unless it says ?events=)
 if (URLQ.has('events')) CFG.often = URLQ.get('events');
-if (URLQ.has('ts')) CFG.pack = clamp(+URLQ.get('ts') || 1, 1, 60);

@@ -24,9 +24,6 @@ const PROP = {
     CFG.bottom = clamp(+v || 0, 0, 200);
     if (ready) resize();
   },
-  timescale: v => {
-    CFG.pack = clamp(+v || 1, 1, 60);
-  },
   autonext: v => {
     DESK.autoNext = !!v;
     if (ready) DESK.lamps();
@@ -642,7 +639,6 @@ function startFlight() {
     ATIS = kept.atc;
     ATIS.lasts = (who, text) => SOUND.lasts(who, text);
     FLY.st.often = CFG.often;
-    FLY.st.pack = CFG.pack;
     LOG.take();
     if (kept.away > 5) SAVE.away(kept.away);
     // (one that tripped meanwhile)
@@ -655,7 +651,6 @@ function startFlight() {
     at: from ? from.icao : 'UAAA',
     ms: Date.now(),
     often: CFG.often,
-    pack: CFG.pack,
     // (the very first flight waits as long as every other: the user, 2026-12-24)
     wait: SAVE.off ? 20 : CFG.rest,
     seed: +URLQ.get('seed') || Math.floor(Date.now() / 1000) % 1e6,
@@ -724,7 +719,6 @@ function follow(dt) {
     DESK.chrono = Math.max(0, (st.due - st.ms) / 1000);
   }
   FLY.st.often = CFG.often;
-  FLY.st.pack = CFG.pack;
   S.near = st.togo < ROUTE.FINAL;
   shake(S, dt);
   sway(S, dt);

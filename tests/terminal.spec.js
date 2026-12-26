@@ -100,35 +100,38 @@ test('SETUP’s settings are the panel’s; with the switch in Wallpaper Engine 
     },
     // (it sends all of them at every start, seen or not)
     all = o =>
-      wp.eval(o => __t.props({ here: false, timescale: '20', autonext: true, units: 'm', bottom: 40, ...o }), o || {}),
-    is = () => wp.eval(() => [CFG.pack, DESK.autoNext, CFG.metric, CFG.bottom]);
+      wp.eval(
+        o => __t.props({ here: false, weather: 'stormy', autonext: true, units: 'm', bottom: 40, ...o }),
+        o || {}
+      ),
+    is = () => wp.eval(() => [WEATHER.mood, DESK.autoNext, CFG.metric, CFG.bottom]);
   await wp.boot({ we: true });
   await all();
   // hidden there, they do not count; what only it has does
-  expect(await is()).toEqual([1, true, false, 40]);
+  expect(await is()).toEqual(['climate', true, false, 40]);
   await press(wp, 'fnSETUP', 'lskL2', 'fnNEXT', 'lskL1');
-  expect(await is()).toEqual([5, false, false, 40]);
+  expect(await is()).toEqual(['calm', false, false, 40]);
   await again();
-  expect(await is()).toEqual([5, false, false, 40]);
+  expect(await is()).toEqual(['calm', false, false, 40]);
   await all();
-  expect(await is()).toEqual([5, false, false, 40]);
+  expect(await is()).toEqual(['calm', false, false, 40]);
   // the switch on: its own at once, and SETUP cannot change them
   await wp.eval(() => __t.props({ here: true }));
-  expect(await is()).toEqual([20, true, true, 40]);
-  await wp.eval(() => __t.props({ timescale: '60' }));
+  expect(await is()).toEqual(['stormy', true, true, 40]);
+  await wp.eval(() => __t.props({ weather: 'climate' }));
   await press(wp, 'fnSETUP', 'lskL2');
   let s = await page(wp);
-  expect([s.note, s.rows[1], (await is())[0]]).toEqual(['SET IN WALLPAPER ENGINE', ' 60 TIMES SHORTER', 60]);
+  expect([s.note, s.rows[1], (await is())[0]]).toEqual(['SET IN WALLPAPER ENGINE', ' BY CLIMATE', 'climate']);
   await press(wp, 'fnAUTONEXT');
   expect((await is())[1]).toBe(true);
   // (what only the panel has can still be set there)
   await press(wp, 'fnNEXT', 'fnNEXT', 'lskL2');
   expect(await wp.eval(() => DESK.baroBy)).toBe('hand');
   await again();
-  expect(await is()).toEqual([60, true, true, 40]);
+  expect(await is()).toEqual(['climate', true, true, 40]);
   // off again: the panel's as they were
   await wp.eval(() => __t.props({ here: false }));
-  expect(await is()).toEqual([5, false, false, 40]);
+  expect(await is()).toEqual(['calm', false, false, 40]);
 });
 
 test('the flight is kept, and flown on for the time it was closed', async ({ wp, page: p }) => {
@@ -295,9 +298,9 @@ test('on the stand the terminal counts down to the flight it chooses itself', as
 
 test('weather and light are set on SETUP; the weather is told on PROG', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
-  await press(wp, 'fnSETUP', 'lskL3');
+  await press(wp, 'fnSETUP', 'lskL2');
   expect(await wp.eval(() => WEATHER.mood)).toBe('calm');
-  await press(wp, 'lskL3');
+  await press(wp, 'lskL2');
   expect(await wp.eval(() => WEATHER.mood)).toBe('stormy');
   await press(wp, 'fnPROG', 'fnNEXT');
   const p = await page(wp);

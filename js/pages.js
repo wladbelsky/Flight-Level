@@ -439,7 +439,7 @@ const PAGES = (() => {
     },
     SETUP: {
       /* which rows of each leaf Wallpaper Engine has as well: locked if it sets them (js/main.js `OWNER`) */
-      BOTH: [[0, 1, 2, 3, 4], [0, 1, 2, 3], [0, 3], [0, 2, 3, 4], [0]],
+      BOTH: [[0, 1, 2, 3], [0, 1, 2, 3], [0, 3], [0, 2, 3, 4], [0]],
       locked(i) {
         return OWNER.locked && this.BOTH[DESK.leaf].includes(i);
       },
@@ -455,11 +455,6 @@ const PAGES = (() => {
         rows: [
           [
             { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
-            {
-              label: 'THE WAY AT CRUISE',
-              m: 'TIME IS REAL',
-              l: '<' + (CFG.pack === 1 ? 'FULL LENGTH' : CFG.pack + ' TIMES SHORTER'),
-            },
             {
               label: 'WEATHER',
               l: '<' + { climate: 'BY CLIMATE', calm: 'ALWAYS CALM', stormy: 'MANY STORMS' }[WEATHER.mood],
@@ -560,10 +555,9 @@ const PAGES = (() => {
           if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');
           choose('callsign', DESK.pad.trim());
           DESK.pad = '';
-        } else if (i === 1) choose('timescale', next(['1', '5', '20', '60'], String(CFG.pack)));
-        else if (i === 2) choose('weather', next(['climate', 'calm', 'stormy'], WEATHER.mood));
-        else if (i === 3) choose('daytime', next(['sun', 'day', 'evening', 'night'], light()));
-        else if (i === 4) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
+        } else if (i === 1) choose('weather', next(['climate', 'calm', 'stormy'], WEATHER.mood));
+        else if (i === 2) choose('daytime', next(['sun', 'day', 'evening', 'night'], light()));
+        else if (i === 3) choose('maxaway', next(['0', '2', '8', '24'], String(CFG.maxAway)));
       },
     },
   };

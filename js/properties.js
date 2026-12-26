@@ -49,31 +49,6 @@ const WE_PROPERTIES = {
   "max": 200,
   "value": 0
  },
- "timescale": {
-  "order": 2,
-  "text": "The way at cruise",
-  "type": "combo",
-  "value": "1",
-  "options": [
-   {
-    "label": "Full length",
-    "value": "1"
-   },
-   {
-    "label": "5 times shorter",
-    "value": "5"
-   },
-   {
-    "label": "20 times shorter",
-    "value": "20"
-   },
-   {
-    "label": "60 times shorter",
-    "value": "60"
-   }
-  ],
-  "condition": "here.value == true"
- },
  "autonext": {
   "order": 3,
   "text": "Choose the next airport by itself",

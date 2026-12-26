@@ -71,7 +71,6 @@ its own window instead, and `SETUP` only shows them. Graphics, night light and t
 
 | Property | What it does |
 |---|---|
-| The way at cruise | full length in real time, or 5, 20, 60 times shorter; the clock and the climb and descent stay real |
 | Choose the next airport by itself · Pause before it is chosen · Length of such flights | what happens on the stand |
 | Flies while closed, up to | how much of the time the wallpaper was off is flown when it comes back |
 | Callsign | what the controllers call you |

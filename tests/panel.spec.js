@@ -389,33 +389,6 @@ test('the instruments show the flight: in the cruise and on the glide path', asy
   expect(a.next).toMatch(/^RW/);
 });
 
-test('the way is made shorter, the time is not: at cruise only', async ({ wp }) => {
-  await wp.boot({ query: 'from=EGLL&to=KJFK&seed=3&ts=20' });
-  const ran = () =>
-    wp.eval(() => {
-      const ms = FLY.st.ms,
-        nm = FLY.st.togo;
-      __t.sim(20);
-      // how many seconds, how many times farther than it flies
-      return [FLY.S.phase, Math.round((FLY.st.ms - ms) / 1000), (nm - FLY.st.togo) / ((FLY.S.gs * 20) / 3600)];
-    });
-  const fly = cond =>
-    wp.eval(cond => {
-      const f = new Function('return ' + cond);
-      for (let i = 0; i < 20000 && !f(); i++) FLY.step(1);
-    }, cond);
-  expect((await ran())[1]).toBe(20);
-  await fly("FLY.st.phase === 'CLIMB' && FLY.S.alt > 20000");
-  const up = await ran();
-  expect(up.slice(0, 2)).toEqual(['CLIMB', 20]);
-  expect(up[2]).toBeLessThan(1.2);
-  await fly('FLY.st.k > 19.9');
-  const on = await ran();
-  expect(on.slice(0, 2)).toEqual(['CRUISE', 20]);
-  expect(on[2]).toBeGreaterThan(17);
-  expect(on[2]).toBeLessThan(23);
-});
-
 test('at cruise in calm air the hands are never quite still, and never wild; on the stand nothing sways', async ({
   wp,
 }) => {

@@ -329,7 +329,38 @@ test('a destination it cannot fly to is refused, with the reason', () => {
   expect(f.land('99')).toBe('NOT IN DATA BASE');
 });
 
-test('the way made shorter: time stays as it is, only the cruise is over sooner; it lands all the same', () => {
+test('how long it still takes is told with the winds of the whole way', () => {
+  const rnd = stream(SEED * 613 + 5),
+    A = NAV.airports.filter(a => a.sched),
+    off = [];
+  while (off.length < 6) {
+    const a = A[Math.floor(rnd() * A.length)],
+      b = A[Math.floor(rnd() * A.length)],
+      d = NAV.dist(a.lat, a.lon, b.lat, b.lon);
+    if (d < 1200 || d > 3500) continue;
+    const f = FLIGHT.create({
+      at: a.icao,
+      ms: 1.79e12 + off.length * 9e9,
+      seed: SEED * 10 + off.length,
+      auto: false,
+      wait: 1,
+      quick: true,
+    });
+    if (f.go(b.icao)) continue;
+    let eta = 0;
+    for (let t = 0; t < 60000 && f.st.phase !== 'ROLLOUT'; t++) {
+      f.step(1);
+      if (!eta && f.st.phase === 'CRUISE') eta = f.legs().pop().ms;
+    }
+    off.push([`${a.icao}-${b.icao}`, (eta - f.st.ms) / 60e3]);
+  }
+  console.log(off.map(([k, m]) => `${k} ${m.toFixed(1)}`).join(', ') + ' minutes');
+  for (const [k, m] of off) expect(Math.abs(m), k).toBeLessThan(9);
+  const all = off.map(([, m]) => Math.abs(m)).sort((x, y) => x - y);
+  expect(all[3]).toBeLessThan(3);
+});
+
+test('great ways and small: in real time from the first mile to the last, it lands in time and with fuel left', () => {
   const bad = [],
     sum = {};
   for (const [a, b] of [
@@ -340,54 +371,51 @@ test('the way made shorter: time stays as it is, only the cruise is over sooner;
     ['SBGR', 'EDDF'],
     ['LSGG', 'LIMC'],
     ['NZAA', 'SCEL'],
-  ])
-    for (const pack of [1, 5, 20, 60]) {
-      const f = FLIGHT.create({ at: a, ms: 1.79e12, seed: 4, auto: false, wait: 1, quick: true, pack }),
-        name = `${a}-${b} ${pack}`,
-        why = f.go(b);
-      if (why) {
-        bad.push(name + ' ' + why);
-        continue;
-      }
-      const had = f.st.fuel;
-      let t = 0,
-        air = 0,
-        eta = 0,
-        off = 0,
-        roll = 0,
-        jump = 0,
-        was = null,
-        most = 1;
-      for (; t < 90000 && !(f.st.phase === 'PARK' && !f.st.to); t++) {
-        f.step(1);
-        const { st, S } = f;
-        if (S.ra > 0) air++;
-        // (told in the climb, how near was it: the wind of the hours to come is not known)
-        if (!eta && st.phase === 'CLIMB' && S.alt > 9000) eta = f.legs().pop().ms;
-        if (!off && st.phase === 'ROLLOUT') off = (st.ms - eta) / 60e3;
-        roll = Math.max(roll, Math.abs(S.roll));
-        if (was !== null && st.phase === 'CRUISE') jump = Math.max(jump, Math.abs(NAV.turn(was, st.hdg)));
-        was = st.hdg;
-        most = Math.max(most, st.k || 1);
-        if (st.phase === 'CRUISE' && st.t > 200 && Math.abs(st.xtk) > 12) bad.push(`${name}: ${st.xtk.toFixed(0)} off`);
-        if (!Number.isFinite(st.lat + S.ias + st.fuel)) {
-          bad.push(name + ' lost');
-          break;
-        }
-      }
-      const L = f.st.land;
-      (sum[a + '-' + b] = sum[a + '-' + b] || []).push(
-        `×${pack} ${Math.floor(air / 3600)}:${String(Math.floor((air % 3600) / 60)).padStart(2, '0')} ${((had - f.st.fuel) / 1000).toFixed(0)} t eta ${off.toFixed(0)}`
-      );
-      if (f.st.at !== b) bad.push(`${name} at ${f.st.at} ${f.st.phase}`);
-      if (!L || L.fpm < -480 || Math.abs(L.off) > 22) bad.push(name + ' ' + JSON.stringify(L));
-      if (roll > 27.5) bad.push(`${name} bank ${roll}`);
-      if (jump > 4) bad.push(`${name} turns ${jump.toFixed(1)}° in a second`);
-      if (f.st.fuel < 4000) bad.push(`${name} ${f.st.fuel.toFixed(0)} kg`);
-      if (most > pack) bad.push(`${name} ${most}`);
-      if (f.st.ms - 1.79e12 - t * 1000 > 1500) bad.push(name + ': the clock ran away');
-      if (Math.abs(off) > 9 + (air / 3600) * 4.5) bad.push(`${name}: told ${off.toFixed(0)} min wrong`);
+  ]) {
+    const f = FLIGHT.create({ at: a, ms: 1.79e12, seed: 4, auto: false, wait: 1, quick: true }),
+      name = `${a}-${b}`,
+      why = f.go(b);
+    if (why) {
+      bad.push(name + ' ' + why);
+      continue;
     }
+    const had = f.st.fuel;
+    let t = 0,
+      air = 0,
+      eta = 0,
+      off = 0,
+      roll = 0,
+      jump = 0,
+      was = null;
+    for (; t < 90000 && !(f.st.phase === 'PARK' && !f.st.to); t++) {
+      f.step(1);
+      const { st, S } = f;
+      if (S.ra > 0) air++;
+      // (told in the climb, how near was it)
+      if (!eta && st.phase === 'CLIMB' && S.alt > 9000) eta = f.legs().pop().ms;
+      if (!off && st.phase === 'ROLLOUT') off = (st.ms - eta) / 60e3;
+      roll = Math.max(roll, Math.abs(S.roll));
+      if (was !== null && st.phase === 'CRUISE') jump = Math.max(jump, Math.abs(NAV.turn(was, st.hdg)));
+      was = st.hdg;
+      if ((st.k || 1) !== 1) bad.push(`${name}: hurried ${st.k}`);
+      if (st.phase === 'CRUISE' && st.t > 200 && Math.abs(st.xtk) > 12) bad.push(`${name}: ${st.xtk.toFixed(0)} off`);
+      if (!Number.isFinite(st.lat + S.ias + st.fuel)) {
+        bad.push(name + ' lost');
+        break;
+      }
+    }
+    const L = f.st.land;
+    (sum[a + '-' + b] = sum[a + '-' + b] || []).push(
+      `${Math.floor(air / 3600)}:${String(Math.floor((air % 3600) / 60)).padStart(2, '0')} ${((had - f.st.fuel) / 1000).toFixed(0)} t eta ${off.toFixed(1)}`
+    );
+    if (f.st.at !== b) bad.push(`${name} at ${f.st.at} ${f.st.phase}`);
+    if (!L || L.fpm < -480 || Math.abs(L.off) > 22) bad.push(name + ' ' + JSON.stringify(L));
+    if (roll > 27.5) bad.push(`${name} bank ${roll}`);
+    if (jump > 4) bad.push(`${name} turns ${jump.toFixed(1)}° in a second`);
+    if (f.st.fuel < 4000) bad.push(`${name} ${f.st.fuel.toFixed(0)} kg`);
+    if (f.st.ms - 1.79e12 - t * 1000 > 1500) bad.push(name + ': the clock ran away');
+    if (Math.abs(off) > 3 + (air / 3600) * 0.4) bad.push(`${name}: told ${off.toFixed(0)} min wrong`);
+  }
   for (const k in sum) console.log(k + ': ' + sum[k].join(' | '));
   expect(bad, bad.join('\n')).toEqual([]);
 });

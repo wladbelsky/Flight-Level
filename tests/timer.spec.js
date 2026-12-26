@@ -6,7 +6,7 @@ const load = () => pure('data/nav', 'navdb', 'route', 'air', 'plane', 'taxi', 'f
 const NOW = Date.UTC(2026, 11, 24, 9);
 /* flown to its end: → { late (s), off, back … } */
 function fly(P, from, min, seed, o = {}) {
-  const f = P.FLIGHT.create({ at: from, ms: NOW, seed, wait: 600, often: 'often', pack: 1 });
+  const f = P.FLIGHT.create({ at: from, ms: NOW, seed, wait: 600, often: 'often' });
   f.st.auto = false;
   const why = f.timer(min);
   if (why) return { why, to: f.st.to, route: f.st.route, due: f.st.due, events: f.events.length };
@@ -62,7 +62,7 @@ test('what cannot be is refused, and leaves nothing behind', () => {
 
 test('under way: the time left is kept too, within what the way allows; another airport ends it', () => {
   const P = load(),
-    f = P.FLIGHT.create({ at: 'EGLL', ms: NOW, seed: 5, wait: 0, often: 'never', pack: 1 });
+    f = P.FLIGHT.create({ at: 'EGLL', ms: NOW, seed: 5, wait: 0, often: 'never' });
   f.st.auto = false;
   expect(f.go('LIRF')).toBe('');
   expect(f.timer(60)).toBe('');
