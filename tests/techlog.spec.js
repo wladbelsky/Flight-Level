@@ -10,7 +10,7 @@ test('an instrument dies: the caution, the list, the sticker, the log; a click o
   const r = await wp.eval(() => {
     const out = {},
       geo = () => (__t.render(), [renderer.info.memory.geometries, renderer.info.memory.textures].join());
-    out.idle = PLACARD.all.every(a => a.m.position.z < -10);
+    out.idle = PLACARD.all.every(a => a.m.position.y < -100 && a.s.position.y < -100);
     const was = geo();
     TECH.fail('clock');
     __t.sim(1.5);

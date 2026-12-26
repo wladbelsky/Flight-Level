@@ -286,7 +286,9 @@ const PLACARD = {
       const q = L[i],
         at = q && this.spot(q.k);
       if (!at) {
-        for (const o of [a.m, a.s]) o.position.set(0, 0, -20);
+        // (far under the picture, not merely behind the panel: in the live layer nothing hides what lies there, and it was seen
+        // through the word VOR; drawn it is all the same, so that its shader is ready)
+        for (const o of [a.m, a.s]) o.position.set(0, -500, -20);
         return;
       }
       if (a.no !== q.no) this.draw(q, a);

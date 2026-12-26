@@ -109,7 +109,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=69`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=70`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -125,12 +125,16 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   only goes dark (`intensity` 0); (3) shadows drawn for the first time in a flight: drawn once in `warm`; (4) the map's ground on another
   range, 60 ms and more: the old picture made larger or smaller serves till the new one is done (`ND.under`), the first is drawn on the
   stand (`ND.ahead`), the coasts are unpacked at the start. A whole flight then had one frame of 28 ms of reckoning, none longer.
+  (5) Nothing is compiled after the start (counted 2026-12-26 on both backends): `warm` draws what is hidden once as well. Only a window that
+  changes to the other arrangement builds the panel anew.
 - **Measuring in the app's browser pane**: covered by another window it gets one frame a second, and frames drawn back to back then show a
   spike of 40 – 90 ms once a second that is the browser's, not ours.
 - **Fingers** (the user, 2026-12-24; a browser only): a pinch or the wheel makes a part larger (`CAM.k / u / v`, a crop of the picture:
   `setViewOffset`), one finger or the mouse on an empty place drags it, two taps on nothing go near and back. A finger presses
   when it is lifted, so that a drag presses nothing. Touch screens get the low preset at pixel ratio 2.
 - On the low preset the view does not lean after the pointer (it would draw both layers every frame).
+- **The paint's grain and large screens** (the user, 2026-12-26: at 2560 x 1440 on 32 inches it was hardly seen): over the fine crinkle a coarser one, on the
+  beige paint alone (`KIT.U.coarse`, set by `CAM.resize`): none at 1920 x 1080 and on telephones, whole at 2560 x 1440, `KIT.COARSE` how strong.
 - `soot()` in order from the bottom up: a raised part's soft shadow first, then what stands on it.
 - `Object.assign` on a three material must not get `color: 0x…` (it replaces the Color object): use `colorNode`.
 - New WE property: `project.json` → `PROP` in js/main.js → `python tools/gen_properties.py`. Dropdown labels ≤ 18 characters.
@@ -230,7 +234,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 ## The technical log (stage 19)
 - An instrument that dies (`TECH.GOES`, decided once a flight) goes OPEN → its list (js/trouble.js, `inop:`) → no breaker is out → INOP, a sticker, 2 … 5 flights → replaced on a stand;
   or mended there on demand (`MEND` s, the aeroplane waits). `CB._dead` holds it as if its breaker were out. Faults and tripped breakers are entries too.
-- A sticker is a mesh of the pool `PLACARD.all`, always there (behind the panel): its shader is compiled at the start. A new place: `spot`.
+- A sticker is a mesh of the pool `PLACARD.all`, always there (far under the picture; behind the panel it showed through): its shader is compiled at the start. A new place: `spot`.
 - The property `faults` off: no fault, no trip, no dying; what is broken is mended.
 
 ## The music (stage 18)

@@ -27,6 +27,7 @@ const KIT = (() => {
   const U = {
     back: uniform(new THREE.Color(0, 0, 0)), // the integral lighting: its colour times how bright it is
     soot: uniform(1), // how much of the ambient light the soft shadows take
+    coarse: uniform(0), // the panel's own paint: a coarser crinkle over the fine one, for a large screen (js/main.js `CAM.resize`)
   };
   const V2 = (x, y) => new THREE.Vector2(x, y);
 
@@ -136,6 +137,7 @@ const KIT = (() => {
       shade = mix(float(1), open, U.soot),
       g1 = texture(grain, at.div(9)),
       g2 = texture(grain, at.div(37).add(0.37)),
+      g3 = texture(grain, at.div(12).add(0.61)), // (its grains 0.07 and 0.13 cm)
       brush = texture(grain, at.div(vec2(23, 5)));
     const bumped = (k, g = g1) => normalView.add(vec3(g.rg.sub(0.5).mul(k), 0)).normalize();
     const std = o => Object.assign(new THREE.MeshStandardNodeMaterial(), o);
@@ -147,18 +149,21 @@ const KIT = (() => {
         rub = tslStep(0.52, 0.6, g2.b.mul(0.55).add(g1.b.mul(0.3)).add(brush.a.mul(0.15))),
         bare = edge.mul(rub).mul(o.wear ?? 0.8),
         dust = open.oneMinus().mul(0.35);
-      const body = c.mul(mix(float(0.88), float(1.1), g2.b.mul(0.6).add(g1.b.mul(0.4)))),
+      // (the crinkle holds a little dust: seen straight on, in even light, its slope alone would not show)
+      const slope = o.coarse ? g1.rg.sub(0.5).add(g3.rg.sub(0.5).mul(U.coarse)) : g1.rg.sub(0.5),
+        speck = o.coarse ? g3.r.add(g3.g).sub(1).mul(U.coarse).mul(0.22).add(1) : float(1);
+      const body = c.mul(mix(float(0.88), float(1.1), g2.b.mul(0.6).add(g1.b.mul(0.4)))).mul(speck),
         dusty = mix(body, body.mul(0.72), dust);
       return std({
         colorNode: mix(dusty, vec3(0.62, 0.61, 0.58), bare),
         roughnessNode: mix(float(o.rough ?? 0.58).add(g1.b.sub(0.5).mul(0.2)), float(0.38), bare),
         metalnessNode: bare,
-        normalNode: bumped(o.grain ?? 0.16),
+        normalNode: normalView.add(vec3(slope.mul(o.grain ?? 0.16), 0)).normalize(),
         aoNode: shade,
       });
     };
     M = {
-      panel: painted('#7e786a'),
+      panel: painted('#7e786a', { coarse: true }),
       glare: painted('#5d5b53', { rough: 0.66 }),
       black: painted('#29292a', { rough: 0.5, wear: 0.42, grain: 0.1 }),
       plastic: std({
@@ -656,6 +661,7 @@ const KIT = (() => {
 
   return {
     U,
+    COARSE: 0.75,
     get M() {
       return M;
     },

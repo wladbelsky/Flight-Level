@@ -485,3 +485,41 @@ test('at cruise in calm air the hands are never quite still, and never wild; on 
     expect(r[k][1], k + ' jumps').toBeLessThan(jump);
   }
 });
+
+test('no knob stands on a screw, in either arrangement', async ({ wp }) => {
+  await wp.boot();
+  const bad = await wp.eval(() => {
+    const out = [],
+      { screw } = KIT;
+    for (const n in PANEL.LAYOUT) {
+      const S = [];
+      KIT.screw = (x, y, z, k) => {
+        S.push([x, y, 0.3 * k]);
+        screw(x, y, z, k);
+      };
+      PANEL.clear();
+      PANEL.build(n);
+      for (const h of DECK.hits.filter(h => h.kind === 'knob'))
+        for (const [x, y, r] of S) if (Math.hypot(h.x - x, h.y - y) < h.r + r) out.push(`${n}: ${h.id}`);
+      if (S.length < 40) out.push(`${n}: ${S.length} screws`);
+    }
+    KIT.screw = screw;
+    return out;
+  });
+  expect(bad).toEqual([]);
+});
+
+test('the paint is coarser on a large screen, as it was on a usual one and on a telephone', async ({ wp, page }) => {
+  await wp.boot();
+  const at = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    return wp.eval(() => {
+      resize();
+      return KIT.U.coarse.value / KIT.COARSE;
+    });
+  };
+  expect(await at(1920, 1080)).toBeLessThan(0.05);
+  expect(await at(844, 390)).toBe(0);
+  expect(await at(2560, 1440)).toBeCloseTo(1, 1);
+  expect(await at(3840, 2160)).toBeCloseTo(1.4, 1);
+});

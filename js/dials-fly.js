@@ -172,7 +172,7 @@ Object.assign(
     function compass(x, y, size = 12.4) {
       const r = size * 0.425,
         k = r / 5.35,
-        root = casing(x, y, size, r, 1.05),
+        root = casing(x, y, size, r, { deep: 1.05 }),
         rim = 4.5 * k;
       const ring = face(
         r,
@@ -348,7 +348,7 @@ Object.assign(
     function radar(x, y, size = 7.4) {
       const r = size * 0.41,
         k = r / 4.2,
-        root = casing(x, y, size, r);
+        root = casing(x, y, size, r, { knob: true });
       place(
         root,
         face(r, g => {
@@ -397,7 +397,7 @@ Object.assign(
     function clock(x, y, size = 7.4) {
       const r = size * 0.41,
         k = r / 4.2,
-        root = casing(x, y, size, r),
+        root = casing(x, y, size, r, { knob: true }),
         W = { x: 0, y: -1.75, w: 2.7, h: 0.86 };
       place(
         root,

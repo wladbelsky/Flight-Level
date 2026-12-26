@@ -21,6 +21,29 @@ test('the sun coming, going and the room it lights make no material anew', async
   expect(r.made).toBe(0);
 });
 
+test('nothing is compiled after the start, not even for what is hidden so far', async ({ wp }) => {
+  await wp.boot({ query: 'from=EGLL&to=LFPG&seed=4&hour=17&q=low' });
+  const r = await wp.eval(() => {
+    const made = [],
+      hidden = [],
+      b = renderer.backend,
+      f = b.createNodeBuilder.bind(b);
+    b.createNodeBuilder = (o, ...a) => {
+      made.push(`${o.material && o.material.type} ${(o.object || o).name || ''}`);
+      return f(o, ...a);
+    };
+    scene.traverse(o => {
+      if (!o.visible) hidden.push(o);
+    });
+    for (const o of hidden) o.visible = true;
+    DECK.still = true;
+    __t.render();
+    __t.render();
+    return { made, hidden: hidden.length };
+  });
+  expect(r.made).toEqual([]);
+});
+
 test('another range of the map: the old ground serves till the new one is there', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&ahead=2400' });
   const r = await wp.eval(() => {

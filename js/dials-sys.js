@@ -13,7 +13,7 @@ Object.assign(
     function engine(x, y, size, o) {
       const r = size * 0.41,
         k = r / 4.2,
-        root = casing(x, y, size, r, 0.85),
+        root = casing(x, y, size, r, { deep: 0.85 }),
         at = v => lerp(A0, A1, clamp(v / o.max, 0, 1)),
         W = { x: 1.05, y: -2.0, w: 2.9, h: 1.0 };
       const f = face(
@@ -69,7 +69,7 @@ Object.assign(
     function flaps(x, y, size = 7.4) {
       const r = size * 0.41,
         k = r / 4.2,
-        root = casing(x, y, size, r, 0.85);
+        root = casing(x, y, size, r, { deep: 0.85 });
       const f = face(r, g => {
         g.scale(k, k);
         g.strokeStyle = INK;

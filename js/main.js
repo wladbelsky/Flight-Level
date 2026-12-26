@@ -219,7 +219,14 @@ async function warm() {
   // (its shadows as well, whether it shines or not: made only when it comes out, they would hold up a frame)
   LIGHT.sun.shadow.needsUpdate = true;
   DECK.still = false;
+  // what is hidden so far (the music's needle, the compass's TO, breakers out of sight) is drawn this once: compiled only when
+  // it is first shown, it would hold up a frame. (Nothing is awaited between, so nobody else can have shown or hidden it)
+  const hidden = [];
+  scene.traverse(o => o.visible || hidden.push(o));
+  for (const o of hidden) o.visible = true;
   renderFrame();
+  for (const o of hidden) o.visible = false;
+  DECK.still = true;
 }
 
 /* the camera looks straight at the panel through a long lens; it leans a little after the pointer */
@@ -250,6 +257,10 @@ const CAM = {
     if (was !== this.shape()) this.take();
 
     PANEL.BREAKERS.fit((high * (w / h)) / 2);
+    // on a large screen the paint's fine crinkle is no more to be seen: from 1920 x 1080 on a coarser one comes up over it,
+    // whole at 2560 x 1440 (the user, 2026-12-26). The page's own points tell how large a screen is, not its pixels; but a
+    // screen set to 125 % is no smaller
+    KIT.U.coarse.value = clamp(((h / high) * clamp(devicePixelRatio || 1, 1, 1.25) - 24.5) / 8.2, 0, 1.4) * KIT.COARSE;
     this.crop();
     this.place();
   },

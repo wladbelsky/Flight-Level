@@ -49,7 +49,8 @@ const DIALS = (() => {
   /* the case of an instrument: a flange with its corners cut, held by four screws, a deep bezel, its glass; the place
      is told to the panel (PANEL.hole), whose plate is cut there. → a group at the middle, z = 0 the panel's face */
   const LIFT = 0.34;
-  function casing(x, y, size, r, deep = 1.0) {
+  /* (`knob`: one stands on the lower left corner, in the place of that corner's screw) */
+  function casing(x, y, size, r, { deep = 1.0, knob = false } = {}) {
     DECK.hole(KIT.disc(r + 0.25, x, y));
     const c = size * 0.13,
       a = size / 2;
@@ -84,7 +85,8 @@ const DIALS = (() => {
     KIT.put('mask', wall.clone(), x, y);
     KIT.put('plastic', wall, x, y);
     const s = size / 2 - c * 0.62;
-    for (const i of [-1, 1]) for (const j of [-1, 1]) KIT.screw(x + i * s, y + j * s, LIFT, 0.95);
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) if (!knob || i + j > -2) KIT.screw(x + i * s, y + j * s, LIFT, 0.95);
     KIT.put('glass', KIT.lens(r - 0.02), x, y, LIFT - 0.2);
     KIT.put('mask', new THREE.RingGeometry(r, r + 0.7, 72, 1), x, y, LIFT - 0.08);
     const root = new THREE.Group();
@@ -191,7 +193,7 @@ const DIALS = (() => {
     const r = size * 0.41,
       k = r / 4.2,
       Z = -0.95,
-      root = casing(x, y, size, r),
+      root = casing(x, y, size, r, { knob: true }),
       win = (w, h, cx, cy) => KIT.rrect(w * k, h * k, 0.08, cx * k, cy * k, THREE.Path),
       C = { x: 0, y: 1.25, w: 3.3, h: 0.9 },
       B = [
@@ -349,7 +351,7 @@ const DIALS = (() => {
     const r = size * 0.425,
       k = r / 5.35,
       Z = -1.05,
-      root = casing(x, y, size, r, 1.1),
+      root = casing(x, y, size, r, { deep: 1.1 }),
       open = 4.2 * k;
     // the mask with the bank's scale
     const mask = face(
