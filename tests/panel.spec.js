@@ -499,8 +499,8 @@ test('no knob stands on a screw, in either arrangement', async ({ wp }) => {
       };
       PANEL.clear();
       PANEL.build(n);
-      for (const h of DECK.hits.filter(h => h.kind === 'knob'))
-        for (const [x, y, r] of S) if (Math.hypot(h.x - x, h.y - y) < h.r + r) out.push(`${n}: ${h.id}`);
+      for (const h of DECK.hits.filter(h => h.kind === 'knob' || h.id === 'chr'))
+        for (const [x, y, r] of S) if (Math.hypot(h.x - x, h.y - y) < (h.r || h.w / 2) + r) out.push(`${n}: ${h.id}`);
       if (S.length < 40) out.push(`${n}: ${S.length} screws`);
     }
     KIT.screw = screw;
@@ -522,4 +522,20 @@ test('the paint is coarser on a large screen, as it was on a usual one and on a 
   expect(await at(844, 390)).toBe(0);
   expect(await at(2560, 1440)).toBeCloseTo(1, 1);
   expect(await at(3840, 2160)).toBeCloseTo(1.4, 1);
+});
+
+test("the clock's button: the stopwatch goes, stops, is set back", async ({ wp }) => {
+  await wp.boot();
+  const got = await wp.eval(() => {
+    const h = DECK.hits.find(h => h.id === 'chr'),
+      out = [h.kind, !!KNOBS.byId.chr, DECK.find(() => [h.x, h.y]) === h];
+    for (let i = 0; i < 3; i++) {
+      HAND.press('chr');
+      const was = DESK.chrono;
+      DESK.step(5);
+      out.push([was, DESK.chrono]);
+    }
+    return out;
+  });
+  expect(got).toEqual(['key', false, true, [0, 5], [5, 5], [0, 0]]);
 });

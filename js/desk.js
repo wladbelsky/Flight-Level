@@ -117,7 +117,6 @@ const DESK = {
     else if (id === 'baro') this.qnh = clamp(Math.round(this.qnh) + d, 940, 1060);
     else if (id === 'dh') this.dh = clamp(this.dh + 10 * d, 0, 1000);
     else if (id === 'nav') this.nav = clamp(+(this.nav + 0.05 * d).toFixed(2), 108, 117.95);
-    else if (id === 'chr') this.chrPress();
     else if (id === 'light') KNOBS.to(id, (this.lightAt = ring(this.lightAt, 7)));
     else if (id === 'ndmode') KNOBS.to(id, (this.ndMode = ring(this.ndMode, ND.MODES.length)));
     else if (id === 'ndrange') {
@@ -140,6 +139,7 @@ const DESK = {
     this.ndDirty = true;
     KNOBS.nudge(id, d);
   },
+  /* the clock's button: the stopwatch goes, stops, is set back to nought */
   chrPress() {
     this.chr = (this.chr + 1) % 3;
     if (!this.chr) this.chrono = 0;
@@ -173,6 +173,7 @@ const DESK = {
       if (P.key && +lsk[2] <= PAGES.LEAF) P.key(lsk[1], +lsk[2] - 1);
     } else if (id === 'EXEC') this.exec();
     else if (id === 'navtest') this.ident();
+    else if (id === 'chr') this.chrPress();
     else this.mode(id);
     this.lamps();
     this.cduDirty = this.ndDirty = true;

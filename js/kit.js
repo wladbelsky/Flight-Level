@@ -26,6 +26,7 @@ const KIT = (() => {
     tslStep = THREE.TSL.smoothstep;
   const U = {
     back: uniform(new THREE.Color(0, 0, 0)), // the integral lighting: its colour times how bright it is
+    ring: uniform(new THREE.Color(0, 0, 0)), // the same on a button's lit ring, which is to be seen by day as well
     soot: uniform(1), // how much of the ambient light the soft shadows take
     coarse: uniform(0), // the panel's own paint: a coarser crinkle over the fine one, for a large screen (js/main.js `CAM.resize`)
   };
@@ -217,6 +218,7 @@ const KIT = (() => {
     M.mask.colorWrite = false;
     M.gold = std({ colorNode: vec3(0.95, 0.62, 0.02), roughness: 0.5, emissiveNode: U.back.mul(vec3(0.8, 0.5, 0.05)) });
     M.red = std({ colorNode: vec3(0.75, 0.03, 0.02), roughness: 0.5, emissiveNode: U.back.mul(vec3(0.6, 0.04, 0.03)) });
+    M.lit = std({ colorNode: vec3(0.5, 0.42, 0.3), roughness: 0.5, emissiveNode: U.ring });
     M.rubber = std({ colorNode: vec3(0.03).mul(g2.b.mul(0.5).add(0.75)), roughness: 0.75 });
   }
 

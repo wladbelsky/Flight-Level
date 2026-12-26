@@ -392,7 +392,29 @@ test('the logbook: flights are written into it, opened, kept; each page of it is
   expect(v.rows.every(r => r.replace(' | ', '').length <= 28)).toBe(true);
   // the key itself goes back to the sums
   await press(wp, 'fnBOOK', 'lskL2');
-  expect((await page(wp)).title).toBe('AIRPORTS');
+  v = await page(wp);
+  expect(v.title).toBe('AIRPORTS');
+  // a key beside an airport writes it where one is typed, over what was there; EXEC would fly there; no airport, nothing
+  await press(wp, 'kX', 'lskR2');
+  expect(await wp.eval(() => '<' + DESK.pad)).toBe(v.rows[1].split(' | ')[0]);
+  expect(await wp.eval(() => LAMPS.byId.EXEC.on)).toBeGreaterThan(0);
+  await press(wp, 'lskL5', 'lskL1');
+  expect(await wp.eval(() => '<' + DESK.pad)).toBe(v.rows[0].split(' | ')[0]);
+  const to = await wp.eval(() =>
+    BOOK.airports()
+      .map(a => a[0])
+      .find(c => c !== FLY.st.at && c !== 'UAAA')
+  );
+  await wp.eval(
+    c =>
+      PAGES.ALL.BOOK.key(
+        'L',
+        BOOK.airports().findIndex(a => a[0] === c)
+      ),
+    to
+  );
+  await press(wp, 'EXEC');
+  expect(await wp.eval(() => [FLY.st.to, DESK.pad, DESK.page])).toEqual([to, '', 'LOG']);
   await press(wp, 'fnBOOK');
   expect((await page(wp)).title).toBe('LOGBOOK');
   const marks = await wp.eval(() => LOG.lines.filter(l => /^LANDING \d+ OF 100: [A-Z ]+$/.test(l.text)).length);

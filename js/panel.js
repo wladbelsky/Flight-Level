@@ -311,8 +311,20 @@ const PANEL = (() => {
     if (L.radar) {
       const [x, y] = L.radar;
       KNOBS.add('dh', x - 2.75, y - 2.75, DIALS.LIFT, 0.5, 0.75, { flutes: 14 });
+      KIT.LETTER.print('DH', x - 2.05, y - 3.4, DIALS.LIFT, 0.3, { align: 'left' });
       const [p, q] = L.clock;
-      KNOBS.add('chr', p - 2.75, q - 2.75, DIALS.LIFT, 0.42, 0.55, { flutes: 40 });
+      // (the stopwatch goes, stops and is set back by one button: nothing to turn)
+      const rim = [
+        [0.62, 0],
+        [0.62, 0.17],
+        [0.6, 0.2],
+        [0.56, 0.2],
+        [0.54, 0.16],
+        [0.54, 0],
+      ];
+      KIT.put('metal', KIT.turn(rim, 48), p - 2.75, q - 2.75, DIALS.LIFT);
+      KEYS.add('chr', '', p - 2.75, q - 2.75, DIALS.LIFT, 1.04, 1.04, { r: 0.52, ring: 0.33 });
+      KIT.LETTER.print('CHR', p - 2.05, q - 3.4, DIALS.LIFT, 0.3, { align: 'left' });
     }
     // the plate behind it all
     const top = L.strip[1] - MCP.H / 2 + 1.4,

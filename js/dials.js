@@ -49,7 +49,7 @@ const DIALS = (() => {
   /* the case of an instrument: a flange with its corners cut, held by four screws, a deep bezel, its glass; the place
      is told to the panel (PANEL.hole), whose plate is cut there. → a group at the middle, z = 0 the panel's face */
   const LIFT = 0.34;
-  /* (`knob`: one stands on the lower left corner, in the place of that corner's screw) */
+  /* (`knob`: a knob or a button stands on the lower left corner, in the place of that corner's screw) */
   function casing(x, y, size, r, { deep = 1.0, knob = false } = {}) {
     DECK.hole(KIT.disc(r + 0.25, x, y));
     const c = size * 0.13,

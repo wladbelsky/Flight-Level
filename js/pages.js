@@ -290,7 +290,8 @@ const PAGES = (() => {
         else Object.assign(DESK, { view: b[0], leaf: 0 });
       },
     },
-    /* the logbook: the sums; a key beside FLIGHTS or AIRPORTS opens the list, one beside a flight that flight */
+    /* the logbook: the sums; a key beside FLIGHTS or AIRPORTS opens the list, one beside a flight that flight, one beside an
+       airport writes its code where one is typed: EXEC flies there */
     BOOK: {
       show() {
         const B = BOOK.st,
@@ -323,7 +324,7 @@ const PAGES = (() => {
               return {
                 label: a ? NAV.country(a.cc).toUpperCase().slice(0, 22) : '',
                 m: n > 1 ? `${n} TIMES` : '',
-                l: c,
+                l: '<' + c,
                 r: a ? ATC.city(a) : '',
               };
             }),
@@ -417,6 +418,9 @@ const PAGES = (() => {
         if (v === 'flights') {
           const k = L.length - 1 - (DESK.leaf * LEAF + i);
           if (k >= 0) open(k);
+        } else if (v === 'airports') {
+          const a = BOOK.airports()[DESK.leaf * LEAF + i];
+          if (a) Object.assign(DESK, { pad: a[0], pend: null, note: '' });
         } else if (v === 'tech') {
           DESK.note = TECH.mend(TECH.rows[DESK.leaf * LEAF + i]);
         } else if (v === '' && DESK.leaf) {

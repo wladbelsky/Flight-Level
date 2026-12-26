@@ -27,6 +27,11 @@ const KEYS = {
   byId: {},
   add(id, text, x, y, z, w, h, o = {}) {
     const k = { id, text, x, y, z, w, h, r: o.r ?? 0.16, size: o.size ?? 0.36, color: o.color, down: 0, goal: 0 };
+    // (`ring`: a lit one on its cap, so far from the middle)
+    if (o.ring) {
+      k.ring = KIT.layer(KIT.mesh('lit', new THREE.RingGeometry(o.ring - 0.09, o.ring, 48), false), KIT.STILL);
+      DECK.root.add(k.ring);
+    }
     this.all.push(k);
     this.byId[id] = k;
     if (k.r > 0.45 * Math.min(w, h)) KIT.sootDisc(x, y, w / 2, 0.2, 0.95);
@@ -88,6 +93,7 @@ const KEYS = {
     m.makeScale(k.cell.w, k.cell.h, 1).setPosition(k.x, k.y, z + 0.012);
     this.words.setMatrixAt(k.n, m);
     this.words.instanceMatrix.needsUpdate = true;
+    if (k.ring) k.ring.position.set(k.x, k.y, z + 0.012);
   },
   update(dt) {
     for (const k of this.all) {

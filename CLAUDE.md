@@ -109,8 +109,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=70`.
-- Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=71`.
+- Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
   changes; LIVE (faces, hands, lamps, screens) every frame over it. What of the still layer stands before something live needs
@@ -255,7 +255,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   is flown by the usual phases CLIMB, CRUISE, APPROACH. At most two; after the second in fog, elsewhere.
 - **Elsewhere** (`divert(why)`): CLOSED, ILL, FOG. Where it was going is kept in `st.back`: the next flight goes there by itself.
 - The flare differs from landing to landing (`hand`): that is what the marks in the book live on; the sink is told against the runway's slope.
-- Pages of BOOK: `DESK.view`.
+- Pages of BOOK: `DESK.view`. A key beside an airport of its list puts the code into the entry line (the user, 2026-12-26).
 
 ## Sound (stage 11)
 - **A browser only**, never Wallpaper Engine nor the tests (`SOUND.allowed`; `?sound=1|0` is an order). It waits for the first click.
