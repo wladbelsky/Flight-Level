@@ -100,3 +100,10 @@ test('a finger resting on a knob turns it on and on, a short one once; the drawe
   expect(b.y).toBeGreaterThanOrEqual(0);
   expect(b.x + b.width).toBeLessThanOrEqual(412);
 });
+
+test('a finger on the picture leaves no flash of the browser’s own', async ({ wp, page }) => {
+  await wp.boot({ query: 'from=UAAA' });
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('c')).webkitTapHighlightColor)).toBe(
+    'rgba(0, 0, 0, 0)'
+  );
+});

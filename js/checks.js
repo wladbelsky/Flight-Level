@@ -93,7 +93,11 @@ const CHECKS = (() => {
                 ? { say: x.D.nav.toFixed(2), bad: `RECEIVER ${x.D.nav.toFixed(2)}, ILS IS ${x.S.navWant.toFixed(2)}` }
                 : { say: x.D.nav.toFixed(2) },
         ],
-        ['MINIMUMS', () => 'RADIO HEIGHT', x => ({ say: x.D.dh + ' FT' })],
+        [
+          'MINIMUMS',
+          () => 'RADIO HEIGHT',
+          x => (x.dead('ra') ? { say: 'NO HEIGHT', bad: 'NO RADIO HEIGHT FOR THE MINIMUMS' } : { say: x.D.dh + ' FT' }),
+        ],
         [
           'LANDING GEAR',
           () => 'THREE GREEN',

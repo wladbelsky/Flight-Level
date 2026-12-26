@@ -431,8 +431,13 @@ Object.assign(
           M.rotation.z = -(utc / 3600) * TAU;
           // (the second hand steps)
           S.rotation.z = -(Math.floor(utc) / 60) * TAU;
+          // (null: the clock is dead)
           const c = Math.floor(chrono);
-          chr.userData.set(String(Math.floor(c / 60) % 100).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0'));
+          chr.userData.set(
+            chrono === null
+              ? ''
+              : String(Math.floor(c / 60) % 100).padStart(2, '0') + ':' + String(c % 60).padStart(2, '0')
+          );
         },
       };
     }

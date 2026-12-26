@@ -371,7 +371,7 @@ const PANEL = (() => {
     I.compass.set({ hdg: S.hdg, selHdg: D.hdg, crs: D.crs, dev: S.dev, to: S.to });
     I.climb.set(S);
     if (I.radar) I.radar.set({ ra: S.ra, dh: D.dh });
-    if (I.clock) I.clock.set({ utc: S.utc, chrono: D.chrono });
+    if (I.clock) I.clock.set({ utc: S.utc, chrono: CB.dead('clock') ? null : D.chrono });
     if (I.flaps) I.flaps.set(S);
     I.eng.forEach((e, i) => e.set((i < 2 ? S.n1 : S.egt)[i % 2]));
     I.fuel.forEach((f, i) =>
@@ -385,7 +385,8 @@ const PANEL = (() => {
     if (D.ndDirty || T - ndAt > 0.2 || T < ndAt) {
       ndAt = T;
       D.ndDirty = false;
-      ND.draw(S, D);
+      // (it knows the height over the ground and the turn by itself: those two dials may be dead)
+      ND.draw({ ...S, ra: FLY.S.ra, turn: FLY.S.turn }, D);
     }
   }
 

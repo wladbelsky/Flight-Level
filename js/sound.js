@@ -729,7 +729,8 @@ const SOUND = {
   },
   saying: null,
   speak(text) {
-    const b = this.live && this.set.voice && !CB.dead('gpws') && this.V.calls && this.V.calls[text];
+    // (it is the radio altimeter that tells it the heights)
+    const b = this.live && this.set.voice && !CB.dead('gpws') && !CB.dead('ra') && this.V.calls && this.V.calls[text];
     if (!b) return;
     // (a height that is still being said is out of date)
     if (this.saying) this.saying.stop();
@@ -879,7 +880,7 @@ const SOUND = {
     this.V.hiss.g.setTargetAtTime(0, this.ctx.currentTime, 0.02);
   },
   minimums() {
-    if (!this.live) return;
+    if (!this.live || CB.dead('ra')) return;
     this.speak('minimums');
     this.ping({ f: 1046, hold: 0.12, len: 0.08, g: 0.06 });
     this.ping({ f: 784, at: 0.22, hold: 0.16, len: 0.12, g: 0.06 });

@@ -504,15 +504,28 @@ const FLIGHT = (() => {
       if (!why) st.route.picked = true;
       return why;
     }
+    /* seconds till the wheels leave the ground (measured over the flights: `GROUND`) */
+    function rolling() {
+      if (st.phase === 'PARK') return GROUND * 3600 + Math.max(0, st.wait);
+      if (st.phase === 'PUSH') return GROUND * 3600 - Math.min(st.t, 125);
+      if (st.phase === 'TAXI') {
+        const P = way().out;
+        return 95 + st.pause + (P[P.length - 1].s - st.s) / 7;
+      }
+      return { HOLD: 70 + st.pause, LINEUP: 60 - Math.min(st.t, 19), TAKEOFF: 38 - Math.min(st.t, 34) }[st.phase] || 0;
+    }
     /* the route's points still ahead: { i, name, via, crs (magnetic), nm (from the one before), togo, ft, ms } */
     function legs() {
-      if (!st.route || !st.to) return [];
+      if (!st.route || !st.to || HOME.includes(st.phase)) return [];
       const P = st.route.pts,
         air = S.ra > 0,
         from = air ? st.leg : 1,
         done = air ? st.route.nm - st.togo : 0,
         // (a climb as steep as it is now, or as usual)
-        up = air && st.vs > 300 ? (st.vs * 60) / st.gs : 210;
+        up = air && st.vs > 300 ? (st.vs * 60) / st.gs : 210,
+        off = st.ms + (air ? 0 : rolling() * 1000),
+        // (a timer not yet in the air: it will be made to land in its minute)
+        fit = !air && st.due > off ? (st.due - off) / (lasts(st.route.nm) * 3600e3) : 1;
       return P.slice(from).map((p, k) => {
         const i = from + k,
           q = air && !k ? st : P[i - 1],
@@ -527,7 +540,7 @@ const FLIGHT = (() => {
           nm: air && !k ? ahead : p.nm - P[i - 1].nm,
           togo: ahead,
           ft: p.kind === 'land' ? e : Math.min(profile(low(i), e), st.route.level * 100, st.alt + ahead * up),
-          ms: st.ms + lasts(ahead) * 3600e3 + (air ? 0 : 900e3),
+          ms: off + lasts(ahead) * 3600e3 * fit,
         };
       });
     }

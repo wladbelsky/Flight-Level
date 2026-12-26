@@ -50,6 +50,79 @@ test('an instrument dies: the caution, the list, the sticker, the log; a click o
   expect(s).toEqual(['TECHNICAL LOG', '<CLOCK', 'INOP', 'ON THE STAND ONLY']);
 });
 
+test('a dead radar does not look like fair weather: no lamp, FAIL on the map; both are right again once mended', async ({
+  wp,
+}) => {
+  await wp.boot({ query: FLY_ON });
+  const r = await wp.eval(() => {
+    const seen = () => {
+      const said = [],
+        text = ND.text;
+      ND.text = function (s, ...a) {
+        said.push(s);
+        return text.call(this, s, ...a);
+      };
+      __t.sim(1.5);
+      ND.text = text;
+      return ['WXR', 'TFC'].map(l => [LAMPS.byId['nd' + l].on > 0, said.includes(l), said.includes(l + ' FAIL')]);
+    };
+    const out = [seen()];
+    TECH.fail('wxr');
+    out.push(seen());
+    TECH.done(TECH.bad[0], 'MENDED');
+    TECH.fail('tfc');
+    out.push(seen());
+    TECH.done(TECH.bad[0], 'MENDED');
+    out.push(seen());
+    return out;
+  });
+  const well = [true, true, false],
+    dead = [false, false, true];
+  expect(r).toEqual([
+    [well, well],
+    [dead, well],
+    [well, dead],
+    [well, well],
+  ]);
+});
+
+test('a dead clock and a dead radio altimeter: nothing of them goes on, and the map does not take the aeroplane on the ground for a flying one', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'from=EGLL&to=LIRF&seed=3&events=never' });
+  const r = await wp.eval(() => {
+    const out = {},
+      draw = ND.draw,
+      list = CHECKS.LISTS.landing.items.find(q => q[0] === 'MINIMUMS')[2];
+    HAND.press('chr');
+    DESK.step(5);
+    out.lit = KIT.U.ring.value.r > 0;
+    out.well = list(CHECK.x()).bad;
+    TECH.fail('clock');
+    TECH.fail('ra');
+    DESK.step(5);
+    HAND.press('chr');
+    out.clock = [DESK.chr, Math.round(DESK.chrono), KIT.U.ring.value.r];
+    out.list = list(CHECK.x()).bad;
+    ND.draw = function (S, D) {
+      out.map = S.ra;
+      return draw.call(this, S, D);
+    };
+    __t.sim(2);
+    ND.draw = draw;
+    for (const q of TECH.bad) TECH.done(q, 'MENDED');
+    out.again = KIT.U.ring.value.r > 0;
+    return out;
+  });
+  expect(r).toEqual({
+    lit: true,
+    clock: [1, 5, 0],
+    list: 'NO RADIO HEIGHT FOR THE MINIMUMS',
+    map: 0,
+    again: true,
+  });
+});
+
 test('on the stand it is mended on demand, and the aeroplane waits; else after some flights', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&seed=3&events=never' });
   const r = await wp.eval(() => {

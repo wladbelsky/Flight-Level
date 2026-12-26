@@ -141,6 +141,7 @@ const DESK = {
   },
   /* the clock's button: the stopwatch goes, stops, is set back to nought */
   chrPress() {
+    if (CB.dead('clock')) return;
     this.chr = (this.chr + 1) % 3;
     if (!this.chr) this.chrono = 0;
   },
@@ -271,7 +272,8 @@ const DESK = {
   lamps() {
     for (const id of ['autothr', 'vnav', 'flch', 'lnav', 'hdghold', 'vshold', 'althold', 'app', 'cmd'])
       LAMPS.set(id, this.on[id] ? 1 : 0);
-    for (const l in this.layers) LAMPS.set('nd' + l, this.layers[l] ? 1 : 0);
+    // (chosen, but the radar or the TCAS is dead: no light)
+    for (const l in this.layers) LAMPS.set('nd' + l, this.layers[l] && !CB.dead(ND.FROM[l]) ? 1 : 0);
     LAMPS.set('AUTONEXT', this.autoNext ? 1 : 0);
     LAMPS.set('EXEC', this.pad || this.pend ? 0.8 : 0);
   },
@@ -298,7 +300,7 @@ const DESK = {
     if (!PAGES.ALL[this.page]) this.page = 'LOG';
   },
   step(dt) {
-    if (this.chr === 1) this.chrono += dt;
+    if (this.chr === 1 && !CB.dead('clock')) this.chrono += dt;
     if (this.gearBy > 0 && (this.gearBy -= dt) <= 0 && FLY.st.phase !== 'APPROACH') FLY.st.gearSet = 0;
   },
 };

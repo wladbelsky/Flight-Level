@@ -7,6 +7,10 @@ body {
   color: #e9e4d6;
   font: 14px 'B612', 'Segoe UI', system-ui, sans-serif;
   user-select: none;
+  /* a finger on a key: no blue flash over the whole picture, no menu when it stays */
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 [hidden] {
   display: none !important;

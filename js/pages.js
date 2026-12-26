@@ -178,7 +178,8 @@ const PAGES = (() => {
             : [
                 { ...row('TO', L[0]), c: 'm' },
                 L[1] ? row('NEXT', L[1]) : { label: 'NEXT', l: '----', c: 'd' },
-                { ...row('DEST', end), l: st.to },
+                // (and how long it still takes: 2:07)
+                { ...row('DEST', end), l: st.to, m: `${row('', end).m}  ${hours(Math.max(0, end.ms - st.ms) / 1000)}` },
                 {
                   label: 'WIND',
                   m: 'TOP OF DESCENT',

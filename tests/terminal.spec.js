@@ -305,6 +305,29 @@ test('weather and light are set on SETUP; the weather is told on PROG', async ({
   expect(p.rows.join(' ')).not.toMatch(/undefined|NaN/);
 });
 
+test('PROG says how long it still takes: as measured by the clock; nothing once it has landed', async ({ wp }) => {
+  await wp.boot({ query: 'from=EGLL&to=EHAM&seed=4' });
+  const r = await wp.eval(() => {
+    const out = [],
+      told = () => {
+        const m = PAGES.ALL.PROG.show().rows[2].m.match(/^([\d.]+) NM  (\d+):(\d\d)$/);
+        return m ? +m[2] * 60 + +m[3] : NaN;
+      };
+    let was = '';
+    for (let i = 0; i < 90000 && was !== 'ROLLOUT'; i++) {
+      FLY.step(0.1);
+      if (FLY.st.phase === was) continue;
+      was = FLY.st.phase;
+      out.push([was, FLY.st.ms, was === 'ROLLOUT' ? 0 : told()]);
+    }
+    const end = out[out.length - 1][1];
+    return { off: out.map(([p, ms, m]) => [p, Math.abs(m - (end - ms) / 60e3)]), left: FLY.legs().length };
+  });
+  expect(r.off.map(([p]) => p)).toEqual(expect.arrayContaining(['TAXI', 'CLIMB', 'DESCENT', 'APPROACH', 'ROLLOUT']));
+  for (const [p, off] of r.off) expect(off, p).toBeLessThan(6);
+  expect(r.left).toBe(0);
+});
+
 test('the very first flight waits as long as every other; a shorter pause counts at once', async ({ wp }) => {
   await wp.boot({ query: 'seed=3' });
   await wp.sim(2);

@@ -109,7 +109,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=71`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=72`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -234,6 +234,9 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 ## The technical log (stage 19)
 - An instrument that dies (`TECH.GOES`, decided once a flight) goes OPEN → its list (js/trouble.js, `inop:`) → no breaker is out → INOP, a sticker, 2 … 5 flights → replaced on a stand;
   or mended there on demand (`MEND` s, the aeroplane waits). `CB._dead` holds it as if its breaker were out. Faults and tripped breakers are entries too.
+- **What is dead is dead everywhere** (the user, 2026-12-26), and nothing else is: clock: no stopwatch, its ring dark, the button does nothing; radio altimeter: no heights called, the landing
+  list says so, the map takes height and turn from the flight (`PANEL.show`), not from those dials. None dies on a timer.
+- A dead radar or TCAS (`ND.FROM`): its button's lamp is dark and the map writes WXR FAIL / TFC FAIL in amber (the user, 2026-12-26: the lamp was lit under the sticker).
 - A sticker is a mesh of the pool `PLACARD.all`, always there (far under the picture; behind the panel it showed through): its shader is compiled at the start. A new place: `spot`.
 - The property `faults` off: no fault, no trip, no dying; what is broken is mended.
 
@@ -256,6 +259,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - **Elsewhere** (`divert(why)`): CLOSED, ILL, FOG. Where it was going is kept in `st.back`: the next flight goes there by itself.
 - The flare differs from landing to landing (`hand`): that is what the marks in the book live on; the sink is told against the runway's slope.
 - Pages of BOOK: `DESK.view`. A key beside an airport of its list puts the code into the entry line (the user, 2026-12-26).
+- PROG, DEST: the miles and the time still to go (the user, 2026-12-26); `legs()` reckons with the wind as it is now, so on a long way it may be minutes off; none once landed.
 
 ## Sound (stage 11)
 - **A browser only**, never Wallpaper Engine nor the tests (`SOUND.allowed`; `?sound=1|0` is an order). It waits for the first click.

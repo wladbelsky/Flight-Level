@@ -210,7 +210,7 @@ const LIGHT = (() => {
     const night = 1 - smoothstep(0.25, 0.95, dayAt(st.el)),
       k = (CFG.light / 100) * (CB.dead('back') ? 0 : DESK.LIGHT[DESK.lightAt]);
     KIT.U.back.value.copy(WARM).multiplyScalar(lerp(0.05, 0.78, night) * k);
-    KIT.U.ring.value.copy(WARM).multiplyScalar(lerp(0.7, 0.55, night) * k);
+    KIT.U.ring.value.copy(WARM).multiplyScalar(CB.dead('clock') ? 0 : lerp(0.7, 0.55, night) * k);
   }
 
   return {

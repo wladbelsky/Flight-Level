@@ -119,11 +119,14 @@ const TECH = {
       for (const q of this.bad) this.done(q, 'MENDED');
       return;
     }
-    // does one go on this flight, and where?
+    // does one go on this flight, and where? (not on a timer: nothing happens on it, and the clock shows it)
     if (f.phase === 'CRUISE' && st.trip !== f.trip) {
       st.trip = f.trip;
       const r = seeded(f.seed * 31 + f.trip * 7907);
-      st.at = r() < this.ODDS * (EVENTS.OFTEN[CFG.often] || 0) && this.bad.length < this.MOST ? 0.25 + 0.5 * r() : 0;
+      st.at =
+        r() < this.ODDS * (EVENTS.OFTEN[CFG.often] || 0) && this.bad.length < this.MOST && !f.due
+          ? 0.25 + 0.5 * r()
+          : 0;
       // (one that is on this panel: the narrow one has fewer)
       const L = Object.keys(this.GOES).filter(k => !this.inop(k) && (!PLACARD.all.length || PLACARD.spot(k)));
       st.next = L[Math.floor(r() * L.length)];

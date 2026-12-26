@@ -12,6 +12,7 @@ const ND = {
   RANGES: [0.8, 10, 20, 40, 80, 160, 320, 640],
   NAMES: ['GND', '10', '20', '40', '80', '160', '320', '640'],
   LAYERS: ['ARPT', 'STA', 'WPT', 'AWY', 'WXR', 'TERR', 'TFC'],
+  FROM: { WXR: 'wxr', TFC: 'tfc' }, // what a layer comes from, as js/breakers.js calls it
   COL: {
     ink: '#e8ecea',
     route: '#ff5ad0',
@@ -1024,7 +1025,11 @@ const ND = {
     this.text(S.nextNm.toFixed(1) + ' NM', W - 26, 134, 30, C.ink, 'right');
     this.text(close ? 'GND' : mode, 26, H - 24, 28, C.green);
     if (!close && (mode === 'MAP' || plan))
-      this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => this.text(l, 26, H - 66 - i * 34, 25, C.cyan));
+      this.LAYERS.filter(l => D.layers[l]).forEach((l, i) => {
+        // (else a dead radar looks like fair weather)
+        const dead = CB.dead(this.FROM[l]);
+        this.text(l + (dead ? ' FAIL' : ''), 26, H - 66 - i * 34, 25, dead ? C.amber : C.cyan);
+      });
     this.station();
     this.tex.needsUpdate = true;
   },
