@@ -30,8 +30,8 @@ const PAGES = (() => {
   };
   const none = [
     { label: '', l: 'NO ROUTE', c: 'd' },
-    { label: '', l: 'TYPE AN AIRPORT, EXEC', c: 'g' },
-    { label: 'OR A TIMER: 45, 1.30', l: 'MINUTES TILL LANDING, EXEC', c: 'g' },
+    { label: '', l: 'ENTER ICAO CODE, EXEC', c: 'g' },
+    { label: 'OR A TIMER: 45, 1.30', l: 'MINUTES TO LANDING, EXEC', c: 'g' },
   ];
   const route = () => FLY.st.to && FLY.st.route;
 
@@ -60,6 +60,7 @@ const PAGES = (() => {
   });
 
   const SPAN = { short: [70, 700], medium: [180, 1600], long: [1200, 4300], any: [70, 4300] },
+    BY = { crew: 'AUTO', hand: 'MANUAL' },
     next = (list, x) => list[(list.indexOf(x) + 1) % list.length];
 
   const ALL = {
@@ -114,9 +115,9 @@ const PAGES = (() => {
       key(side, i) {
         if (side !== 'R' || i !== 4 || DESK.leaf || !route()) return;
         const code = DESK.pad.trim();
-        if (!code && !FLY.st.then && !FLY.st.later) return void (DESK.note = 'TYPE IT FIRST');
+        if (!code && !FLY.st.then && !FLY.st.later) return void (DESK.note = 'TYPE A CODE FIRST');
         const why = FLY.queue(code);
-        DESK.note = why || (code ? '' : 'NEXT FLIGHT TAKEN BACK');
+        DESK.note = why || (code ? '' : 'NEXT FLIGHT CANCELLED');
         if (!why) DESK.pad = '';
       },
     },
@@ -215,7 +216,7 @@ const PAGES = (() => {
               return {
                 label: s.cb ? s.cb.split('|')[0] + ' BREAKER' : 'DO',
                 l: '<' + (s.cb ? s.cb.split('|')[1] : s.act),
-                r: a || (s.cb ? 'LOOK' : '----'),
+                r: a || (s.cb ? 'CHECK' : '----'),
                 c,
                 d: c,
               };
@@ -324,7 +325,7 @@ const PAGES = (() => {
               const a = NAV.find(c);
               return {
                 label: a ? NAV.country(a.cc).toUpperCase().slice(0, 22) : '',
-                m: n > 1 ? `${n} TIMES` : '',
+                m: n > 1 ? `${n} VISITS` : '',
                 l: '<' + c,
                 r: a ? ATC.city(a) : '',
               };
@@ -346,15 +347,15 @@ const PAGES = (() => {
                     m: !on
                       ? q.end || 'DONE'
                       : q.s === 'INOP' && !q.by
-                        ? `${q.left} FLIGHT${q.left > 1 ? 'S' : ''} MORE`
+                        ? `${q.left} FLIGHT${q.left > 1 ? 'S' : ''} LEFT`
                         : '',
                     l: (on && q.k ? '<' : ' ') + q.t,
-                    r: q.by ? left + ' MIN' : on ? (q.k && here ? 'MEND>' : q.s) : '',
+                    r: q.by ? left + ' MIN' : on ? (q.k && here ? 'REPAIR>' : q.s) : '',
                     c: on ? 'a' : 'd',
                     d: on ? (q.by ? 'w' : 'a') : 'd',
                   };
                 })
-              : [{ label: '', l: 'NOTHING HAS BROKEN YET', c: 'd' }],
+              : [{ label: '', l: 'NO ENTRIES YET', c: 'd' }],
           };
         }
         const f = v !== '' && B.list[v];
@@ -371,11 +372,11 @@ const PAGES = (() => {
                 r: (f.fuel / 1000).toFixed(1) + ' T',
               },
               { label: 'TOUCHDOWN', m: 'SPEED', l: `${f.fpm} FPM`, r: `${f.kt} KT` },
-              { label: 'FROM THE THRESHOLD', m: 'OFF THE MIDDLE', l: `${f.u} M`, r: `${Math.abs(f.off0)} M` },
+              { label: 'PAST THRESHOLD', m: 'OFF CENTRELINE', l: `${f.u} M`, r: `${Math.abs(f.off0)} M` },
               {
-                label: f.goal ? `INSTEAD OF ${f.goal}` : 'MARK',
+                label: f.goal ? `PLANNED: ${f.goal}` : 'RATING',
                 l: `${f.mark}  ${LOGBOOK.word(f.mark)}`.slice(0, 15),
-                r: f.had.length ? (EVENTS.SHORT[f.had[f.had.length - 1]] || '').slice(0, 13) : '',
+                r: f.had.length ? (EVENTS.SHORT[f.had[f.had.length - 1]] || '').slice(0, 14) : '',
                 d: 'a',
               },
             ],
@@ -393,19 +394,19 @@ const PAGES = (() => {
             b
               ? {
                   label: 'BEST LANDING',
-                  m: 'ON THE WHOLE',
+                  m: 'AVERAGE RATING',
                   l: `<${b.to} ${b.fpm} FPM`,
                   r: String(Math.round(BOOK.mean())),
                 }
-              : { label: '', l: B.n ? 'NO LANDING MARKED YET' : 'NO LANDINGS YET', c: 'd' },
+              : { label: '', l: B.n ? 'NO RATED LANDINGS YET' : 'NO LANDINGS YET', c: 'd' },
             {
               label: 'TECHNICAL LOG',
-              m: 'DOES NOT WORK',
+              m: 'INOPERATIVE',
               l: '<' + B.tech.n + (B.tech.n === 1 ? ' ENTRY' : ' ENTRIES'),
-              r: String(TECH.bad.length || 'NOTHING'),
+              r: String(TECH.bad.length || 'NONE'),
               d: TECH.bad.length ? 'a' : 'g',
             },
-            { label: 'FAULTS FOUND', m: 'BEFORE THE CREW DID', l: String(B.solved) },
+            { label: 'FAULTS FOUND BY YOU', l: String(B.solved) },
           ].slice(DESK.leaf * LEAF, DESK.leaf * LEAF + LEAF),
         };
       },
@@ -454,68 +455,65 @@ const PAGES = (() => {
         n: 5,
         rows: [
           [
-            { label: 'CALLSIGN', m: 'TYPE, PRESS KEY', l: '<' + CFG.call },
+            { label: 'CALLSIGN', l: '<' + CFG.call },
             {
               label: 'WEATHER',
-              l: '<' + { climate: 'BY CLIMATE', calm: 'ALWAYS CALM', stormy: 'MANY STORMS' }[WEATHER.mood],
+              l: '<' + { climate: 'SEASONAL', calm: 'CALM', stormy: 'STORMY' }[WEATHER.mood],
             },
-            { label: 'LIGHT', l: '<' + { sun: 'BY THE SUN', day: 'DAY', evening: 'EVENING', night: 'NIGHT' }[light()] },
-            { label: 'FLIES WHILE CLOSED', m: 'UP TO', l: '<' + (CFG.maxAway ? CFG.maxAway + ' H' : 'NO') },
+            { label: 'TIME OF DAY', l: '<' + { sun: 'REAL', day: 'DAY', evening: 'EVENING', night: 'NIGHT' }[light()] },
+            { label: 'FLY ON WHILE CLOSED', l: '<' + (CFG.maxAway ? 'UP TO ' + CFG.maxAway + ' H' : 'OFF') },
           ],
           [
-            { label: 'NEXT FLIGHT BY ITSELF', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
-            { label: 'CHOSEN AFTER', m: 'ON THE STAND', l: '<' + CFG.rest / 60 + ' MIN' },
-            { label: 'ITS LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
+            { label: 'AUTO NEXT FLIGHT', l: '<' + (DESK.autoNext ? 'ON' : 'OFF') },
+            { label: 'WAIT ON STAND', l: '<' + CFG.rest / 60 + ' MIN' },
+            { label: 'FLIGHT LENGTH', l: '<' + CFG.span.toUpperCase(), r: SPAN[CFG.span].join('-') + ' NM', d: 'd' },
             {
-              label: 'THINGS HAPPEN',
-              m: 'NEXT FLIGHT ON',
-              l: '<' + { never: 'NEVER', rare: 'RARELY', usual: 'NOW AND THEN', often: 'OFTEN' }[CFG.often],
+              label: 'EVENTS',
+              m: 'FROM NEXT FLIGHT',
+              l: '<' + { never: 'OFF', rare: 'RARE', usual: 'NORMAL', often: 'FREQUENT' }[CFG.often],
             },
-            { label: 'BOOK AND FLIGHT', m: 'FOR ANOTHER SCREEN', l: '<COPY SAVE CODE' },
+            { label: 'SAVE', l: '<COPY SAVE CODE' },
           ],
           [
-            { label: 'HEIGHTS IN', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
+            { label: 'ALTITUDE UNITS', l: '<' + (CFG.metric ? 'METRES' : 'FEET') },
             {
-              label: 'ALTIMETER SET BY',
-              m: 'QNH HERE',
-              l: '<' + DESK.baroBy.toUpperCase(),
+              label: 'ALTIMETER SETTING',
+              m: 'LOCAL QNH',
+              l: '<' + BY[DESK.baroBy],
               r: String(Math.round(FLY.st.qnh)),
             },
-            { label: 'RECEIVER TUNED BY', m: 'NAV 1', l: '<' + DESK.navBy.toUpperCase(), r: DESK.nav.toFixed(2) },
+            { label: 'NAV 1 TUNING', l: '<' + BY[DESK.navBy], r: DESK.nav.toFixed(2) },
             {
-              label: 'MY NUMBERS STEER FOR',
-              l: '<' + (CFG.handBack ? CFG.handBack / 60 + ' MIN' : 'AS LONG AS SET'),
+              label: 'AUTOPILOT OVERRIDE',
+              l: '<' + (CFG.handBack ? CFG.handBack / 60 + ' MIN' : 'UNTIL CANCELLED'),
             },
-            { label: 'MINIMUMS', m: 'KNOB ON RADIO ALT', l: DESK.dh + ' FT' },
+            { label: 'MINIMUMS', m: 'DH KNOB', l: DESK.dh + ' FT' },
           ],
           [
             {
-              label: 'OTHER AIRCRAFT',
-              m: 'BUTTON TFC ON THE MAP',
-              l: '<' + { none: 'NONE', map: 'ON THE MAP', all: 'MAP AND RADIO' }[CFG.traffic],
+              label: 'TRAFFIC',
+              l: '<' + { none: 'OFF', map: 'MAP ONLY', all: 'MAP AND RADIO' }[CFG.traffic],
             },
             {
               label: 'CIRCUIT BREAKERS',
-              m: 'BESIDE THE PANEL TOO',
               l: '<LIST',
               r: CB.out.size ? CB.out.size + ' OUT' : 'ALL IN',
               d: CB.out.size ? 'a' : 'd',
             },
             {
               label: 'CHECKLISTS',
-              m: 'THE LIST',
-              l: '<' + { screen: 'ON THE SCREEN', log: 'IN THE LOG', none: 'NONE' }[CFG.checks],
-              r: 'SEE>',
+              l: '<' + { screen: 'ON SCREEN', log: 'LOG ONLY', none: 'OFF' }[CFG.checks],
+              r: 'OPEN>',
             },
-            { label: 'MUSIC ON THE ADF', m: 'WALLPAPER ENGINE ONLY', l: '<' + (CFG.music ? 'ON' : 'OFF') },
-            { label: 'NEEDLES TREMBLE TO IT', l: '<' + (CFG.bass ? 'ON' : 'OFF') },
+            { label: 'MUSIC ON ADF', m: 'WALLPAPER ENGINE ONLY', l: '<' + (CFG.music ? 'ON' : 'OFF') },
+            { label: 'NEEDLES REACT TO BASS', l: '<' + (CFG.bass ? 'ON' : 'OFF') },
           ],
           [
             {
-              label: 'BREAKDOWNS',
+              label: 'FAILURES',
               m: 'TECHNICAL LOG',
               l: '<' + (CFG.faults ? 'ON' : 'OFF'),
-              r: 'SEE>',
+              r: 'OPEN>',
             },
           ],
         ][DESK.leaf],
@@ -547,12 +545,12 @@ const PAGES = (() => {
           else if (i === 3) choose('events', next(Object.keys(EVENTS.OFTEN), CFG.often));
           else if (i === 4)
             CARRY.copy().then(ok => {
-              DESK.note = ok ? 'SAVE CODE COPIED' : 'CANNOT COPY HERE';
+              DESK.note = ok ? 'SAVE CODE COPIED' : 'COPY FAILED';
               DESK.cduDirty = true;
             });
         } else if (i === 0) {
           // (what is typed becomes the callsign; nothing typed: how it is done)
-          if (!DESK.pad.trim()) return void (DESK.note = 'TYPE IT FIRST');
+          if (!DESK.pad.trim()) return void (DESK.note = 'TYPE A CALLSIGN FIRST');
           choose('callsign', DESK.pad.trim());
           DESK.pad = '';
         } else if (i === 1) choose('weather', next(['climate', 'calm', 'stormy'], WEATHER.mood));

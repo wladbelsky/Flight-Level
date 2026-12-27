@@ -114,7 +114,7 @@ test('typed on the keys: the terminal counts down, the clock’s small window to
     out.taxiing = [DESK.note, FLY.st.later && FLY.st.later.min, PAGES.ALL.RTE.show().rows[4].r];
     return out;
   });
-  expect(r.log).toMatch(/45 MINUTES FROM NOW: DOWN AT .+ AT \d{4}/);
+  expect(r.log).toMatch(/TIMER 45 MINUTES: LANDING AT .+ AT \d{4}/);
   expect(r.hints).toEqual([
     'AT LEAST 25 MIN',
     'LAND IN 45 MIN ?',

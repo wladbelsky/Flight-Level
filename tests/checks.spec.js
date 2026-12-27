@@ -134,6 +134,6 @@ test('what a hand has set wrong or pulled is said; keys tick things; the setting
     note: 'NOT NOW',
     said: '1 BREAKER OUT',
     baro: 1,
-    set: ['<ON THE SCREEN', '<IN THE LOG', '<NONE'],
+    set: ['<ON SCREEN', '<LOG ONLY', '<OFF'],
   });
 });

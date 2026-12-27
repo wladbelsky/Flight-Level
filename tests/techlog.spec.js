@@ -47,7 +47,7 @@ test('an instrument dies: the caution, the list, the sticker, the log; a click o
     DESK.press('lskL1');
     return [p.title, p.rows[0].l, p.rows[0].r, DESK.note];
   });
-  expect(s).toEqual(['TECHNICAL LOG', '<CLOCK', 'INOP', 'ON THE STAND ONLY']);
+  expect(s).toEqual(['TECHNICAL LOG', '<CLOCK', 'INOP', 'ONLY ON STAND']);
 });
 
 test('a dead radar does not look like fair weather: no lamp, FAIL on the map; both are right again once mended', async ({
@@ -69,10 +69,10 @@ test('a dead radar does not look like fair weather: no lamp, FAIL on the map; bo
     const out = [seen()];
     TECH.fail('wxr');
     out.push(seen());
-    TECH.done(TECH.bad[0], 'MENDED');
+    TECH.done(TECH.bad[0], 'REPAIRED');
     TECH.fail('tfc');
     out.push(seen());
-    TECH.done(TECH.bad[0], 'MENDED');
+    TECH.done(TECH.bad[0], 'REPAIRED');
     out.push(seen());
     return out;
   });
@@ -110,7 +110,7 @@ test('a dead clock and a dead radio altimeter: nothing of them goes on, and the 
     };
     __t.sim(2);
     ND.draw = draw;
-    for (const q of TECH.bad) TECH.done(q, 'MENDED');
+    for (const q of TECH.bad) TECH.done(q, 'REPAIRED');
     out.again = KIT.U.ring.value.r > 0;
     return out;
   });
@@ -183,7 +183,7 @@ test('on the stand it is mended on demand, and the aeroplane waits; else after s
     bad: 3,
     seen: 3,
     row: '2 MIN',
-    again: 'BEING MENDED',
+    again: 'UNDER REPAIR',
     phase: 'PARK',
     alive: false,
     off: 2,

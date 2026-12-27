@@ -121,7 +121,7 @@ test('SETUP’s settings are the panel’s; with the switch in Wallpaper Engine 
   await wp.eval(() => __t.props({ weather: 'climate' }));
   await press(wp, 'fnSETUP', 'lskL2');
   let s = await page(wp);
-  expect([s.note, s.rows[1], (await is())[0]]).toEqual(['SET IN WALLPAPER ENGINE', ' BY CLIMATE', 'climate']);
+  expect([s.note, s.rows[1], (await is())[0]]).toEqual(['SET IN WALLPAPER ENGINE', ' SEASONAL', 'climate']);
   await press(wp, 'fnAUTONEXT');
   expect((await is())[1]).toBe(true);
   // (what only the panel has can still be set there)
@@ -238,7 +238,7 @@ test('a clock that ran ahead is set right on the stand, and the controllers stil
 test('the callsign: typed on SETUP, given by the property, heard on the radio, kept', async ({ wp, page: p }) => {
   await wp.boot({ we: true, query: 'from=UAAA' });
   await press(wp, 'fnSETUP', 'lskL1');
-  expect((await page(wp)).note).toBe('TYPE IT FIRST');
+  expect((await page(wp)).note).toBe('TYPE A CALLSIGN FIRST');
   await press(wp, ...'POLARIS'.split('').map(c => 'k' + c), 'kSP', 'k7', 'k2', 'lskL1');
   expect((await page(wp)).rows[0]).toBe('<POLARIS 72');
   await wp.eval(() => {
@@ -285,9 +285,9 @@ test('on the stand the terminal counts down to the flight it chooses itself', as
     FLY.st.wait = 754;
   });
   const note = () => wp.eval(() => (__t.sim(2), CDU.last.note));
-  expect(await note()).toBe('AUTO FLIGHT IN 13 MIN');
+  expect(await note()).toBe('NEXT FLIGHT IN 13 MIN');
   await wp.eval(() => (FLY.st.wait = 42));
-  expect(await note()).toMatch(/^AUTO FLIGHT IN 4[01] S$/);
+  expect(await note()).toMatch(/^NEXT FLIGHT IN 4[01] S$/);
   expect(await wp.eval(() => FLY.st.rest)).toBe(1200);
   // typed over it, what is typed stands there; without AUTO NEXT there is nothing to count
   await press(wp, 'kU');
@@ -338,7 +338,7 @@ test('the very first flight waits as long as every other; a shorter pause counts
     'PARK',
     null,
     598,
-    'AUTO FLIGHT IN 10 MIN',
+    'NEXT FLIGHT IN 10 MIN',
   ]);
   await wp.eval(() => choose('turnround', '2'));
   await wp.sim(2);
@@ -443,7 +443,7 @@ test('the logbook: flights are written into it, opened, kept; each page of it is
   expect(await wp.eval(() => [FLY.st.to, DESK.pad, DESK.page])).toEqual([to, '', 'LOG']);
   await press(wp, 'fnBOOK');
   expect((await page(wp)).title).toBe('LOGBOOK');
-  const marks = await wp.eval(() => LOG.lines.filter(l => /^LANDING \d+ OF 100: [A-Z ]+$/.test(l.text)).length);
+  const marks = await wp.eval(() => LOG.lines.filter(l => /^LANDING RATING \d+\/100: [A-Z ]+$/.test(l.text)).length);
   expect(marks).toBe(3);
   await p.reload();
   await p.waitForFunction(() => typeof shadersReady !== 'undefined' && shadersReady, null, { timeout: 120000 });
@@ -486,12 +486,12 @@ test('what happens is seen: lamps, the hold on the map, the alternate on RTE, FL
 test('how often things happen is set on SETUP', async ({ wp }) => {
   await wp.boot({ query: 'seed=3' });
   await press(wp, 'fnSETUP', 'fnNEXT');
-  expect((await page(wp)).rows[3]).toBe('<NOW AND THEN');
+  expect((await page(wp)).rows[3]).toBe('<NORMAL');
   await press(wp, 'lskL4');
   await wp.sim(0.2);
   expect(await wp.eval(() => [CFG.often, FLY.st.often])).toEqual(['often', 'often']);
   await press(wp, 'lskL4');
-  expect((await page(wp)).rows[3]).toBe('<NEVER');
+  expect((await page(wp)).rows[3]).toBe('<OFF');
 });
 
 test('the next flight: typed, then the key beside it on RTE; nothing typed takes it back', async ({ wp }) => {
@@ -517,9 +517,9 @@ test('the next flight: typed, then the key beside it on RTE; nothing typed takes
   const own = r[0][0];
   expect(own).toMatch(/^(AUTO|NONE)>$/);
   expect(r).toEqual([
-    [own, 'LIRF', '', 'TYPE IT FIRST'],
+    [own, 'LIRF', '', 'TYPE A CODE FIRST'],
     ['LEMD>', 'LIRF', '', ''],
     ['LEMD>', 'LIRF', 'LIRF', 'THIS FLIGHT GOES THERE'],
-    [own, 'LIRF', '', 'NEXT FLIGHT TAKEN BACK'],
+    [own, 'LIRF', '', 'NEXT FLIGHT CANCELLED'],
   ]);
 });

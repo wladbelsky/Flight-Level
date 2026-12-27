@@ -242,14 +242,14 @@ const ATC = (() => {
       INHOLD: e => put(e.ms, 'us', `${call.split(' ').pop()}, ENTERING THE HOLD AT ${e.name}`),
       LEAVE: e =>
         talk(e.ms, '', '', `LEAVE THE HOLD, PROCEED DIRECT ${e.next}, NO FURTHER DELAY`, `DIRECT ${e.next}`, 1),
-      MINIMUMS: e => put(e.ms, 'crew', e.see ? 'MINIMUMS. LANDING' : 'MINIMUMS. NOTHING SEEN'),
+      MINIMUMS: e => put(e.ms, 'crew', e.see ? 'MINIMUMS. LANDING' : 'MINIMUMS. RUNWAY NOT IN SIGHT'),
       MISSED(e, f) {
         const b = NAV.find(f.st.route.to),
           me = call.split(' ').pop(),
           why = {
             FOG: 'GO AROUND, FLAPS 15',
             SHEAR: 'WIND SHEAR, GO AROUND',
-            GEAR: 'TWO GREENS ONLY, GO AROUND',
+            GEAR: 'ONLY TWO GREENS, GO AROUND',
             UNSTABLE: 'NOT STABLE, GO AROUND',
             CREW: 'GO AROUND, FLAPS 15',
           }[e.why];
@@ -281,7 +281,7 @@ const ATC = (() => {
           name = city(b) === city(was) ? b.icao : city(b);
         if (e.why === 'CLOSED')
           put(e.ms, 'atc', `${call}, ${city(was)} IS CLOSED, DISABLED AIRCRAFT ON THE RUNWAY, SAY INTENTIONS`);
-        if (e.why === 'CABIN' || e.why === 'PUMPS') put(e.ms, 'crew', 'SO LOW THE FUEL WILL NOT DO');
+        if (e.why === 'CABIN' || e.why === 'PUMPS') put(e.ms, 'crew', 'NOT ENOUGH FUEL AT THIS ALTITUDE');
         if (e.why === 'ILL') put(e.ms, 'crew', 'PASSENGER ILL, A DOCTOR IS NEEDED');
         talk(
           e.ms,
@@ -301,8 +301,8 @@ const ATC = (() => {
         );
         for (const k of ['app', 'tower', '1000', 'wx']) delete st.done[k];
       },
-      FLOWN: e => e.mark !== undefined && put(e.ms, 'note', `LANDING ${e.mark} OF 100: ${e.word}`),
-      TIMER: e => put(e.ms, 'crew', `${span(e.min)} FROM NOW: DOWN AT ${city(NAV.find(e.to))} AT ${clock(e.due)}`),
+      FLOWN: e => e.mark !== undefined && put(e.ms, 'note', `LANDING RATING ${e.mark}/100: ${e.word}`),
+      TIMER: e => put(e.ms, 'crew', `TIMER ${span(e.min)}: LANDING AT ${city(NAV.find(e.to))} AT ${clock(e.due)}`),
       TIMEUP: e =>
         put(
           e.ms + 1,
@@ -315,10 +315,10 @@ const ATC = (() => {
           'crew',
           `${short(e.min)} TIMER CANCELLED: ${{ NEW: 'NEW DESTINATION', AROUND: 'GOING AROUND, LANDING LATER', ELSEWHERE: 'LANDING ELSEWHERE' }[e.why]}`
         ),
-      LATER: e => put(e.ms, 'crew', `NEXT FLIGHT ${span(e.min)}: DOWN AT ${clock(e.due)}, CHOSEN ON THE STAND`),
+      LATER: e => put(e.ms, 'crew', `NEXT FLIGHT ${span(e.min)}: LANDING AT ${clock(e.due)}, AIRPORT TO BE CHOSEN`),
       FUEL: e => put(e.ms, 'crew', `FUELLING TO ${(e.kg / 1000).toFixed(1)} T`),
       FUELLED: e => put(e.ms, 'crew', `FUEL ON BOARD ${(e.kg / 1000).toFixed(1)} T`),
-      ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'HEAVY TURBULENCE, EVERYBODY SEATED' : 'TURBULENCE, SEAT BELTS ON'),
+      ROUGH: e => put(e.ms, 'crew', e.how > 0.7 ? 'SEVERE TURBULENCE, EVERYONE SEATED' : 'TURBULENCE, SEAT BELTS ON'),
       AROUND(e) {
         put(e.ms, 'us', `${call.split(' ').pop()}, REQUEST ${e.nm} MILES ${e.side} OF TRACK DUE WEATHER`);
         put(e.ms, 'atc', `${call}, DEVIATION ${e.side} APPROVED, REPORT CLEAR OF WEATHER`);
@@ -402,9 +402,9 @@ const ATC = (() => {
       BACK(e, f) {
         const w = {
           TERRAIN: 'TERRAIN! PULL UP',
-          FUEL: 'FUEL: BACK TO THE ROUTE',
-          TIME: 'BACK TO THE ROUTE',
-          APPROACH: 'BACK FOR THE APPROACH',
+          FUEL: 'LOW FUEL, BACK TO ROUTE',
+          TIME: 'BACK TO ROUTE',
+          APPROACH: 'BACK TO ROUTE FOR APPROACH',
         }[e.why];
         if (w) put(e.ms, 'crew', w);
         st.ask = null;
@@ -447,8 +447,8 @@ const ATC = (() => {
           e.ms,
           'crew',
           {
-            start: 'ENGINE # DOES NOT TURN, STARTER DEAD',
-            ign: 'ENGINE # TURNS BUT DOES NOT LIGHT',
+            start: 'ENGINE # NOT TURNING, STARTER FAILED',
+            ign: 'ENGINE # TURNING, NO IGNITION',
             fuel: 'ENGINE # DOES NOT START, NO FUEL PRESSURE',
             spar: 'ENGINE # DOES NOT START, FUEL VALVE SHUT',
             flap: 'FLAPS DO NOT MOVE, WAITING HERE',
@@ -458,7 +458,7 @@ const ATC = (() => {
       LID(e) {
         const to = height(e.ft),
           what = e.why === 'CABIN' ? 'CABIN ALTITUDE, MASKS ON' : 'FUEL PRESSURE LOW';
-        put(e.ms, 'crew', e.down ? `${what}, DOWN TO ${to}` : `${what}, NO HIGHER THAN ${to}`);
+        put(e.ms, 'crew', e.down ? `${what}, DESCENDING TO ${to}` : `${what}, MAXIMUM ${to}`);
         put(
           e.ms,
           'us',
@@ -478,7 +478,7 @@ const ATC = (() => {
         ),
       DOWN(e) {
         put(e.ms, 'crew', `TOUCHDOWN ${e.fpm} FPM`);
-        put(e.ms, 'crew', e.soft < 1.6 ? 'BRAKING POOR, A LONG ROLL-OUT' : 'REVERSERS, SPOILERS', 1);
+        put(e.ms, 'crew', e.soft < 1.6 ? 'POOR BRAKING, LONG ROLL-OUT' : 'REVERSERS, SPOILERS', 1);
       },
       CLEAR(e, f) {
         const b = NAV.find(f.st.to);

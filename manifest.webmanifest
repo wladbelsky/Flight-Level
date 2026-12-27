@@ -1,7 +1,7 @@
 {
   "name": "Flight Level",
   "short_name": "Flight Level",
-  "description": "The instrument panel of an airliner of the eighties, flying real routes between real airports while you work.",
+  "description": "The instrument panel of a 1980s airliner, flying real routes between real airports while you work.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

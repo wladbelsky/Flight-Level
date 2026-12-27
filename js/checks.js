@@ -27,12 +27,12 @@ const CHECKS = (() => {
       items: [
         [
           'BREAKERS',
-          () => 'ALL OF THEM',
+          () => 'ALL',
           x => (x.out ? { say: x.out + ' OUT', bad: `${x.out} BREAKER${x.out > 1 ? 'S' : ''} OUT` } : { say: 'IN' }),
         ],
         [
           'FUEL',
-          x => (Math.max(x.st.load || 0, x.st.fuel) / 1000).toFixed(1) + ' T WANTED',
+          x => (Math.max(x.st.load || 0, x.st.fuel) / 1000).toFixed(1) + ' T REQUIRED',
           x =>
             x.st.load > x.st.fuel
               ? null
@@ -41,7 +41,7 @@ const CHECKS = (() => {
                 : { say: (x.st.fuel / 1000).toFixed(1) + ' T' },
         ],
         ['ROUTE', x => Math.round(x.st.route.nm) + ' NM', x => ({ say: `${x.st.route.from}-${x.st.route.to}` })],
-        ['DOORS', () => 'ALL OF THEM', x => (shut(x) ? { say: 'CLOSED' } : null)],
+        ['DOORS', () => 'ALL', x => (shut(x) ? { say: 'CLOSED' } : null)],
         [
           'SEAT BELTS',
           () => 'SIGN',
@@ -59,7 +59,7 @@ const CHECKS = (() => {
       open: x => ['TAXI', 'HOLD', 'LINEUP'].includes(x.st.phase),
       auto: x => x.st.phase !== 'TAXI' || x.st.t > 25,
       items: [
-        ['FLAPS', () => '15 WANTED', x => (x.S.flap < 14.5 ? null : { say: '15' })],
+        ['FLAPS', () => '15 REQUIRED', x => (x.S.flap < 14.5 ? null : { say: '15' })],
         [
           'V1  VR  V2',
           x => ((x.st.kg + x.st.fuel) / 1000).toFixed(0) + ' T',
@@ -110,7 +110,7 @@ const CHECKS = (() => {
         ],
         [
           'FLAPS',
-          () => '30 WANTED',
+          () => '30 REQUIRED',
           x =>
             x.S.flap > 29.5
               ? { say: '30' }

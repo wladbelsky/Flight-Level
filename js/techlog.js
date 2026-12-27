@@ -21,7 +21,7 @@ const TECH = {
   FAULTS: {
     DOORS: 'DOOR SENSOR',
     HOT: 'ENGINE # EGT HIGH',
-    FLAME: 'ENGINE # FLAME OUT',
+    FLAME: 'ENGINE # FLAMEOUT',
     HYD: 'HYDRAULICS A LOW',
     AP: 'AUTOPILOT DROPPED',
     FLAPS: 'FLAPS JAMMED',
@@ -89,9 +89,9 @@ const TECH = {
   },
   /* a hand wants it mended: → '' or why not */
   mend(q) {
-    if (!q || !q.k || q.s === 'DONE') return 'NOTHING TO MEND';
-    if (FLY.st.phase !== 'PARK') return 'ON THE STAND ONLY';
-    if (q.by) return 'BEING MENDED';
+    if (!q || !q.k || q.s === 'DONE') return 'NOTHING TO REPAIR';
+    if (FLY.st.phase !== 'PARK') return 'ONLY ON STAND';
+    if (q.by) return 'UNDER REPAIR';
     // (one after another, and the aeroplane waits)
     const last = Math.max(FLY.st.ms, ...this.bad.map(x => x.by || 0));
     q.by = last + this.MEND * 1000;
@@ -116,7 +116,7 @@ const TECH = {
       st = this.st;
     if (!CFG.faults) {
       if (f.fate.some(q => EVENTS.BREAKS.includes(q.k))) f.fate = f.fate.filter(q => !EVENTS.BREAKS.includes(q.k));
-      for (const q of this.bad) this.done(q, 'MENDED');
+      for (const q of this.bad) this.done(q, 'REPAIRED');
       return;
     }
     // does one go on this flight, and where? (not on a timer: nothing happens on it, and the clock shows it)
@@ -141,7 +141,7 @@ const TECH = {
     const here = f.phase === 'PARK';
     if (here && !this.stood)
       for (const q of st.list.filter(q => q.s !== 'DONE')) {
-        if (!q.k) this.done(q, 'MENDED');
+        if (!q.k) this.done(q, 'REPAIRED');
         else if (q.s === 'OPEN') this.placard(q.k);
         else if (--q.left <= 0) {
           this.done(q, 'REPLACED');
@@ -153,8 +153,8 @@ const TECH = {
       if (q.by) {
         if (here) f.wait = Math.max(f.wait, (q.by - f.ms) / 1000 + 6);
         if (f.ms >= q.by) {
-          this.done(q, 'MENDED');
-          this.say(`${q.t} MENDED, TECH LOG ${this.no(q)}`);
+          this.done(q, 'REPAIRED');
+          this.say(`${q.t} REPAIRED, TECH LOG ${this.no(q)}`);
           if (here) SOUND.breaker(false);
         }
       }

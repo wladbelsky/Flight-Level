@@ -166,5 +166,5 @@ test('on the map with its button, on the page a setting: none, the map alone, th
     return out;
   });
   expect(r.n).toBeGreaterThan(3);
-  expect(r).toMatchObject({ less: true, again: true, none: 0, says: ['<MAP AND RADIO', '<NONE', '<ON THE MAP'] });
+  expect(r).toMatchObject({ less: true, again: true, none: 0, says: ['<MAP AND RADIO', '<OFF', '<MAP ONLY'] });
 });

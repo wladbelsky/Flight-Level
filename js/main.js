@@ -611,7 +611,7 @@ function countdown() {
   const s = FLY.S.rest;
   if (s === null || s === undefined) return '';
   return (
-    (FLY.st.back ? `ON TO ${FLY.st.back} IN ` : 'AUTO FLIGHT IN ') +
+    (FLY.st.back ? `ON TO ${FLY.st.back} IN ` : 'NEXT FLIGHT IN ') +
     (s >= 60 ? `${Math.ceil(s / 60)} MIN` : `${Math.ceil(s)} S`)
   );
 }

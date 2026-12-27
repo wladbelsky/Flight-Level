@@ -32,7 +32,7 @@ test('every breaker named in a list is one there is, and every fault’s list en
     ghosts: [],
     long: [],
     lost: [],
-    mended: Object.fromEntries(['FLAME', 'HOT', 'AP', 'DOORS', 'HYD'].map(k => [k, ['FIRST THE REST', 0, null]])),
+    mended: Object.fromEntries(['FLAME', 'HOT', 'AP', 'DOORS', 'HYD'].map(k => [k, ['OTHER STEPS FIRST', 0, null]])),
     had: 5,
   });
 });

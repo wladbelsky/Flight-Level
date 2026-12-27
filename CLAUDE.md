@@ -109,7 +109,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=74`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=75`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -138,6 +138,8 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - `soot()` in order from the bottom up: a raised part's soft shadow first, then what stands on it.
 - `Object.assign` on a three material must not get `color: 0x…` (it replaces the Color object): use `colorNode`.
 - New WE property: `project.json` → `PROP` in js/main.js → `python tools/gen_properties.py`. Dropdown labels ≤ 18 characters.
+- **Words on the screen** (the user, 2026-12-27: SETUP explained too much and sounded odd): short, the usual aviation or settings term, a small hint at the right only where the row is
+  unclear without it; the same names on SETUP, in project.json and in the README. What the controllers, we and the others say is recorded: do not reword it.
 - Prettier: `tools/format.ps1`. A comment stands on its own line or at a line's end.
 
 ## Data and routes

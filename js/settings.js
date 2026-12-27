@@ -34,10 +34,10 @@ const SETTINGS = (() => {
   function sound(panel) {
     for (const [k, text] of [
       ['on', 'Sound'],
-      ['hum', 'Engines and air'],
-      ['deck', 'Clicks and signals'],
-      ['voice', 'Heights called out'],
-      ['talk', 'Controllers speak'],
+      ['hum', 'Engines and airflow'],
+      ['deck', 'Switches and chimes'],
+      ['voice', 'Altitude callouts'],
+      ['talk', 'Radio voices'],
     ]) {
       const row = document.createElement('label'),
         name = document.createElement('span'),
@@ -102,12 +102,12 @@ const SETTINGS = (() => {
         el.onchange = () => set(k, el.checked);
       } else if (k === 'savecode') {
         // (read when the field is left or Enter pressed; a good one starts the page again)
-        el = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'paste it here' });
+        el = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'paste code here' });
         el.onchange = () =>
           CARRY.load(el.value).then(ok => {
             if (ok) return;
             el.value = '';
-            el.placeholder = 'that is no save code';
+            el.placeholder = 'invalid code';
           });
       } else if (d.type === 'textinput') {
         el = Object.assign(document.createElement('input'), { type: 'text', maxLength: 16 });

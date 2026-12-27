@@ -71,7 +71,9 @@ const LOGBOOK = (() => {
             num(q.by) &&
             (q.end === undefined || word(q.end))
         )
-        .slice(-TECH);
+        .slice(-TECH)
+        // (what was written before the words were changed, 2026-12-27)
+        .map(q => (q.end === 'MENDED' ? { ...q, end: 'REPAIRED' } : q));
     }
     return st;
   }

@@ -348,7 +348,7 @@ const FLIGHT = (() => {
           st.fate = [];
         };
       if (AIRBORNE.includes(st.phase)) {
-        if (st.phase === 'DESCENT') return 'TOO LATE FOR THAT';
+        if (st.phase === 'DESCENT') return 'TOO LATE FOR A TIMER';
         const least = Math.ceil(lasts(high()) * 60 - quick(high()) + 1),
           most = Math.floor(lasts(high()) * 60 * 1.08);
         if (min < least) return `AT LEAST ${least} MINUTES`;
@@ -364,7 +364,7 @@ const FLIGHT = (() => {
         say('LATER', { ...st.later });
         return '';
       }
-      if (st.phase !== 'PARK') return 'WAIT FOR THE TAKE-OFF';
+      if (st.phase !== 'PARK') return 'SET TIMER AFTER TAKE-OFF';
       const nm = Math.max(55, (min - 18) * 7.2),
         r = stream(st.seed * 977 + (st.trip + 1) * 389 + min),
         { trip } = st,
@@ -375,7 +375,7 @@ const FLIGHT = (() => {
         /* at the quickest: the climb and the descent hurried as well, but for the last miles */
         least = () => takes() - quick(st.route.nm);
       let best = null,
-        why = 'NO AIRPORT THAT FAR';
+        why = 'NO SUITABLE AIRPORT';
       const attempt = b => {
         st.trip = trip;
         events.length = said;
@@ -410,7 +410,7 @@ const FLIGHT = (() => {
       // (some minutes too early is no harm: it waits on the stand; too late is)
       if (best) why = attempt(best.b);
       if (!why && least() > min + 0.5) why = `AT LEAST ${Math.ceil(least())} MINUTES FROM HERE`;
-      else if (!why && best.miss >= 40) why = 'NO AIRPORT THAT FAR';
+      else if (!why && best.miss >= 40) why = 'NO SUITABLE AIRPORT';
       if (why) {
         events.length = said;
         Object.assign(st, was, { to: null, route: null, trip, fate: [] });

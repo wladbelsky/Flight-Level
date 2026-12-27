@@ -9,7 +9,7 @@ const WE_PROPERTIES = {
  },
  "light": {
   "order": 30,
-  "text": "Panel lighting at night, %",
+  "text": "Night panel lighting, %",
   "type": "slider",
   "min": 20,
   "max": 150,
@@ -17,7 +17,7 @@ const WE_PROPERTIES = {
  },
  "parallax": {
   "order": 31,
-  "text": "The view leans after the pointer",
+  "text": "View follows the pointer",
   "type": "bool",
   "value": true
  },
@@ -43,7 +43,7 @@ const WE_PROPERTIES = {
  },
  "bottom": {
   "order": 32,
-  "text": "Room for the task bar, pixels",
+  "text": "Taskbar margin, px",
   "type": "slider",
   "min": 0,
   "max": 200,
@@ -51,14 +51,14 @@ const WE_PROPERTIES = {
  },
  "autonext": {
   "order": 3,
-  "text": "Choose the next airport by itself",
+  "text": "Choose next airport automatically",
   "type": "bool",
   "value": true,
   "condition": "here.value == true"
  },
  "nextspan": {
   "order": 5,
-  "text": "Length of such flights",
+  "text": "Flight length",
   "type": "combo",
   "value": "medium",
   "options": [
@@ -83,24 +83,24 @@ const WE_PROPERTIES = {
  },
  "maxaway": {
   "order": 6,
-  "text": "Flies while closed, up to",
+  "text": "Fly on while closed",
   "type": "combo",
   "value": "8",
   "options": [
    {
-    "label": "Not at all",
+    "label": "Off",
     "value": "0"
    },
    {
-    "label": "2 hours",
+    "label": "Up to 2 hours",
     "value": "2"
    },
    {
-    "label": "8 hours",
+    "label": "Up to 8 hours",
     "value": "8"
    },
    {
-    "label": "1 day",
+    "label": "Up to 1 day",
     "value": "24"
    }
   ],
@@ -115,7 +115,7 @@ const WE_PROPERTIES = {
  },
  "units": {
   "order": 16,
-  "text": "Heights in",
+  "text": "Altitude units",
   "type": "combo",
   "value": "ft",
   "options": [
@@ -132,24 +132,24 @@ const WE_PROPERTIES = {
  },
  "events": {
   "order": 10,
-  "text": "Rare events on a flight",
+  "text": "Events",
   "type": "combo",
   "value": "usual",
   "options": [
    {
-    "label": "Never",
+    "label": "Off",
     "value": "never"
    },
    {
-    "label": "Rarely",
+    "label": "Rare",
     "value": "rare"
    },
    {
-    "label": "Now and then",
+    "label": "Normal",
     "value": "usual"
    },
    {
-    "label": "Often",
+    "label": "Frequent",
     "value": "often"
    }
   ],
@@ -157,7 +157,7 @@ const WE_PROPERTIES = {
  },
  "handback": {
   "order": 11,
-  "text": "My autopilot numbers steer for",
+  "text": "Autopilot override",
   "type": "combo",
   "value": "10",
   "options": [
@@ -174,7 +174,7 @@ const WE_PROPERTIES = {
     "value": "30"
    },
    {
-    "label": "As long as set",
+    "label": "Until cancelled",
     "value": "0"
    }
   ],
@@ -182,7 +182,7 @@ const WE_PROPERTIES = {
  },
  "turnround": {
   "order": 4,
-  "text": "Pause before it is chosen",
+  "text": "Wait on stand",
   "type": "combo",
   "value": "10",
   "options": [
@@ -220,15 +220,15 @@ const WE_PROPERTIES = {
   "value": "climate",
   "options": [
    {
-    "label": "As the climate is",
+    "label": "Seasonal",
     "value": "climate"
    },
    {
-    "label": "Always calm",
+    "label": "Calm",
     "value": "calm"
    },
    {
-    "label": "Many storms",
+    "label": "Stormy",
     "value": "stormy"
    }
   ],
@@ -236,24 +236,24 @@ const WE_PROPERTIES = {
  },
  "daytime": {
   "order": 9,
-  "text": "Light",
+  "text": "Time of day",
   "type": "combo",
   "value": "sun",
   "options": [
    {
-    "label": "By the real sun",
+    "label": "Real",
     "value": "sun"
    },
    {
-    "label": "Always day",
+    "label": "Day",
     "value": "day"
    },
    {
-    "label": "Always evening",
+    "label": "Evening",
     "value": "evening"
    },
    {
-    "label": "Always night",
+    "label": "Night",
     "value": "night"
    }
   ],
@@ -261,22 +261,22 @@ const WE_PROPERTIES = {
  },
  "savecode": {
   "order": 90,
-  "text": "Load a save code (terminal: SETUP, COPY)",
+  "text": "Load save code",
   "type": "textinput",
   "value": ""
  },
  "traffic": {
   "order": 12,
-  "text": "Other aircraft",
+  "text": "Traffic",
   "type": "combo",
   "value": "all",
   "options": [
    {
-    "label": "None",
+    "label": "Off",
     "value": "none"
    },
    {
-    "label": "On the map",
+    "label": "Map only",
     "value": "map"
    },
    {
@@ -293,15 +293,15 @@ const WE_PROPERTIES = {
   "value": "screen",
   "options": [
    {
-    "label": "On the screen",
+    "label": "On screen",
     "value": "screen"
    },
    {
-    "label": "In the log only",
+    "label": "Log only",
     "value": "log"
    },
    {
-    "label": "None",
+    "label": "Off",
     "value": "none"
    }
   ],
@@ -309,14 +309,14 @@ const WE_PROPERTIES = {
  },
  "music": {
   "order": 14,
-  "text": "Your music on the ADF (map's corner)",
+  "text": "Show music on the ADF",
   "type": "bool",
   "value": true,
   "condition": "here.value == true"
  },
  "bass": {
   "order": 15,
-  "text": "The needles tremble with its bass",
+  "text": "Needles react to bass",
   "type": "bool",
   "value": false,
   "condition": "here.value == true"
@@ -329,7 +329,7 @@ const WE_PROPERTIES = {
  },
  "faults": {
   "order": 17,
-  "text": "Things break",
+  "text": "Failures",
   "type": "bool",
   "value": true,
   "condition": "here.value == true"

@@ -28,11 +28,11 @@ const EVENTS = (() => {
   const BREAKS = ['DOORS', 'HOT', 'FLAME', 'HYD', 'AP', 'FLAPS', 'BREAKER', 'GEAR'];
   /* a fault: said when it comes, when it is over; its lamp; how long, s (none: to the end of the flight) */
   const WORDS = {
-    DOORS: ['DOOR LIGHT ON, PRESSURE NORMAL', 'DOOR LIGHT OUT, IT WAS THE SENSOR', 'doors', [120, 260]],
+    DOORS: ['DOOR LIGHT ON, PRESSURE NORMAL', 'DOOR LIGHT OUT, SENSOR FAULT', 'doors', [120, 260]],
     HOT: ['ENGINE # EGT HIGH, THRUST REDUCED', 'ENGINE # EGT NORMAL', '', [420, 1100]],
-    FLAME: ['ENGINE # FLAME OUT, STARTING IT AGAIN', 'ENGINE # RUNNING', 'engfail', [85, 150]],
+    FLAME: ['ENGINE # FLAMEOUT, RESTARTING', 'ENGINE # RUNNING', 'engfail', [85, 150]],
     HYD: ['HYDRAULIC PRESSURE LOW, FLAPS AND GEAR SLOWER', '', 'hyd', null],
-    AP: ['AUTOPILOT OFF, FLYING BY HAND', 'AUTOPILOT ON AGAIN', 'ap', [45, 120]],
+    AP: ['AUTOPILOT OFF, FLYING MANUALLY', 'AUTOPILOT ON AGAIN', 'ap', [45, 120]],
     FLAPS: ['FLAPS JAMMED AT 20, LANDING FASTER', '', 'config', null],
     BREAKER: ['', '', '', [420, 900]],
     GEAR: ['NOSE GEAR NOT LOCKED', 'THREE GREENS', 'config', null],
@@ -41,12 +41,12 @@ const EVENTS = (() => {
   const SHORT = {
     HOLDING: 'HOLDING',
     AROUND: 'GO-AROUND',
-    CLOSED: 'AIRPORT SHUT',
+    CLOSED: 'AIRPORT CLOSED',
     FOG: 'FOG',
     ILL: 'PASSENGER ILL',
     DOORS: 'DOOR LIGHT',
     HOT: 'EGT HIGH',
-    FLAME: 'FLAME OUT',
+    FLAME: 'FLAMEOUT',
     HYD: 'HYDRAULICS',
     BREAKER: 'BREAKER',
     CABIN: 'CABIN PRESSURE',

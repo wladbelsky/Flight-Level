@@ -48,11 +48,11 @@ const TROUBLE = {
       { act: 'STANDBY PUMP', says: 'ON', mend: 'HYD' },
     ],
     FLAME: i => [
-      `ENGINE ${i + 1} FLAME OUT`,
+      `ENGINE ${i + 1} FLAMEOUT`,
       { act: 'THRUST LEVER', says: 'IDLE' },
       ...TROUBLE.of('ENGINES', `IGN L ${i + 1}`, `IGN R ${i + 1}`),
       { act: 'FUEL CONTROL', says: 'CUT, RUN' },
-      { act: 'START IT AGAIN', says: 'LIT', mend: 'FLAME' },
+      { act: 'RESTART', says: 'RUNNING', mend: 'FLAME' },
     ],
     HOT: i => [
       `ENGINE ${i + 1} EGT HIGH`,
@@ -159,14 +159,14 @@ const TROUBLE = {
       s = n && n.steps[i];
     if (!s) return 'NOT NOW';
     if (n.done[i]) return '';
-    if (s.mend && n.steps.some((q, j) => j !== i && !n.done[j])) return 'FIRST THE REST';
+    if (s.mend && n.steps.some((q, j) => j !== i && !n.done[j])) return 'OTHER STEPS FIRST';
     if (s.cb) {
       const was = CB.out.has(s.cb);
       n.done[i] = was ? 'WAS OUT' : 'IN';
       if (was) {
         n.by = by;
         CB.press(s.cb);
-        this.say(`${s.cb.split('|')[1]} BREAKER WAS OUT, IN AGAIN`);
+        this.say(`${s.cb.split('|')[1]} BREAKER WAS OUT, RESET`);
       }
     } else n.done[i] = s.says;
     if (s.mend) {

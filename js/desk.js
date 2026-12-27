@@ -217,7 +217,7 @@ const DESK = {
     const n = FLY.S.nav;
     this.note = n
       ? `${n.id} ${n.kind} ${n.nm.toFixed(n.nm < 100 ? 1 : 0)} NM ${n.kind === 'ILS' ? '' : 'R-' + String(Math.round(n.radial) || 360).padStart(3, '0')}`.trim()
-      : this.nav.toFixed(2) + ' NOTHING HEARD';
+      : this.nav.toFixed(2) + ' NO SIGNAL';
   },
   /* what was chosen or typed, done: an airport to fly to, or a point of the route to go straight to */
   exec() {

@@ -92,7 +92,7 @@ const CB = {
     start: 'STARTER',
     ign: 'IGNITION, BOTH',
     fuel: 'FUEL PUMPS, BOTH',
-    spar: 'FUEL TO START',
+    spar: 'FUEL SUPPLY',
     hyd: 'HYDRAULICS',
     flap: 'FLAPS',
     gear: 'LANDING GEAR',
@@ -125,15 +125,15 @@ const CB = {
     map: 'MAP',
     wxr: 'WEATHER RADAR',
     tfc: 'TRAFFIC DISPLAY',
-    vhf: 'ALL RADIO TALK',
+    vhf: 'RADIO',
     vor: 'RECEIVER',
     ils: 'GLIDE PATH',
     xpdr: 'TRANSPONDER',
     audio: 'RADIO SOUND',
     adf: 'MUSIC',
     ap: 'AUTOPILOT',
-    at: 'SPEED HOLD',
-    yaw: 'QUIET TAIL',
+    at: 'AUTOTHROTTLE',
+    yaw: 'YAW DAMPER',
     fd: 'DIRECTOR BARS',
     cdu: 'THIS SCREEN',
     keys: 'KEYBOARD',
@@ -143,7 +143,7 @@ const CB = {
     ff1: 'FUEL FLOW 2',
     qty: 'FUEL TOTAL',
     gear: 'GEAR LAMPS',
-    flap: 'FLAPS HAND',
+    flap: 'FLAP GAUGE',
     hyd: 'HYD LAMP',
     belts: 'SEAT BELT SIGN',
     warn: 'ALL WARNINGS',
@@ -151,7 +151,7 @@ const CB = {
     config: 'CONFIG LAMP',
     altalert: 'ALTITUDE ALERT',
     ice: 'ICE LAMP',
-    gpws: 'HEIGHTS CALLED',
+    gpws: 'ALTITUDE CALLOUTS',
     landlt: 'LANDING LIGHTS',
     back: 'PANEL LIGHTING',
     flood: 'FLOOD LIGHT',
@@ -162,7 +162,7 @@ const CB = {
       f = this.feels(id)[0];
     if (f) return this.FELT[f.replace(/[01AB]$/, '')] + (/AIR SYSTEMS\|(PACK|BLEED)/.test(id) ? ', BOTH' : '');
     // (the other pilot's side, the second of two)
-    if (!d.length) return /F\/O|CMD B| 2$|CTR|STBY|SERVO/.test(id) ? 'STANDBY' : 'NOT SEEN HERE';
+    if (!d.length) return /F\/O|CMD B| 2$|CTR|STBY|SERVO/.test(id) ? 'STANDBY' : 'NO VISIBLE EFFECT';
     return d.length > 3 ? 'MOST INSTRUMENTS' : d.length > 1 ? 'SPEED, ALTITUDE' : this.WORDS[d[0]] || '';
   },
   /* those that trip by themselves: something is seen of them, and nothing is spoilt */
@@ -245,7 +245,7 @@ const CB = {
     if (out) this.mine.add(id);
     // (found without the list)
     else if (n && !n.own) n.by = 'you';
-    this.say(`${name} BREAKER ${out ? 'PULLED' : 'IN AGAIN'}`);
+    this.say(`${name} BREAKER ${out ? 'PULLED' : 'RESET'}`);
     if (out && this.does(id).includes('vhf')) this.say('NOTHING HEARD ON VHF 1');
   },
   /* what an event of the flight means here */
@@ -256,9 +256,9 @@ const CB = {
       this.tripped = this.trip(e.x || 0);
       // (which one is to be found: js/trouble.js; a starter is missed only when it is wanted)
       const w = this.tripped && this.tells(this.tripped);
-      if (w && w !== this.FELT.start) this.say(`NO ${w}, A BREAKER HAS TRIPPED`);
+      if (w && w !== this.FELT.start) this.say(`NO ${w}, BREAKER TRIPPED`);
       SOUND.alarm('caut');
-    } else if (this.tripped && this.reset([this.tripped])) this.say(`${this.tripped.split('|')[1]} BREAKER BACK IN`);
+    } else if (this.tripped && this.reset([this.tripped])) this.say(`${this.tripped.split('|')[1]} BREAKER RESET`);
   },
   /* The crew looks for what is out (the user, 2026-12-24: the more there are, the sooner, or one could pull them all). One alone is found
      after `FIND` s; n of them n² times as fast, so many a second at most. What the flight stands still for is found after `STUCK` s */
@@ -271,7 +271,7 @@ const CB = {
   search(dt) {
     const s = FLY.st.stuck,
       back = ids => {
-        for (const id of ids) if (this.reset([id]) && !this.busy) this.say(`${id.split('|')[1]} BREAKER BACK IN`);
+        for (const id of ids) if (this.reset([id]) && !this.busy) this.say(`${id.split('|')[1]} BREAKER RESET`);
       };
     if (s && s.t > this.STUCK) back([...this.out].filter(id => this.feels(id).some(k => k === s.k || k === s.k + s.i)));
     // (one that tripped by itself has its own time: `hear`)
@@ -279,7 +279,7 @@ const CB = {
       n = mine.length;
     if (n > 2 && !this.busy) {
       this.busy = true;
-      this.say(`${n} BREAKERS OUT, PUTTING THEM IN`);
+      this.say(`${n} BREAKERS OUT, RESETTING`);
     }
     this.look += dt * Math.min(this.FAST, (n * n) / this.FIND);
     for (; this.look >= 1 && mine.length; this.look--) back(mine.splice(Math.floor(Math.random() * mine.length), 1));
@@ -304,7 +304,7 @@ const CB = {
     // (without a terminal or its keys nobody could put anything back: the crew does)
     for (const id of this.out)
       if (/^(cdu|keys)$/.test(this.does(id)[0]) && Math.abs(t - (this.since[id] ?? -99)) > 60 && this.reset([id]))
-        this.say(`${id.split('|')[1]} BREAKER BACK IN`);
+        this.say(`${id.split('|')[1]} BREAKER RESET`);
     this.search(dt);
     if (this.flew && S.phase === 'PARK') {
       this.flew = false;

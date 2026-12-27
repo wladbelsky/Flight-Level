@@ -16,7 +16,7 @@ test('a click on one beside the panel pulls it, another puts it in; its collar s
   await page.mouse.click(...spot);
   expect(await state()).toEqual([['RADIO|VHF 1'], 2, 'NOTHING HEARD ON VHF 1']);
   await page.mouse.click(...spot);
-  expect(await state()).toEqual([[], 0, 'VHF 1 BREAKER IN AGAIN']);
+  expect(await state()).toEqual([[], 0, 'VHF 1 BREAKER RESET']);
 });
 
 test('the first one that springs out makes nothing anew: no frame waits for it', async ({ wp }) => {
@@ -178,8 +178,8 @@ test('one that trips is told and put back by the crew; after a flight all are in
   });
   expect(r.id).toMatch(/\|/);
   // (which one it is one has to find)
-  expect(r.said).toBe(`NO ${r.what}, A BREAKER HAS TRIPPED`);
-  expect(r.back).toBe(`${r.id.split('|')[1]} BREAKER BACK IN`);
+  expect(r.said).toBe(`NO ${r.what}, BREAKER TRIPPED`);
+  expect(r.back).toBe(`${r.id.split('|')[1]} BREAKER RESET`);
   expect(r.after).toBe(0);
   expect(r.had).toContain('BREAKER');
 });

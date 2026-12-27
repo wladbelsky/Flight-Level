@@ -158,7 +158,7 @@ test('the engines’ breakers pulled on the stand: no start, the lamps come on, 
     out.off = LAMPS.byId.mcaut.on;
     // (as if the crew had no eyes for them yet)
     CB.FIND = 1e9;
-    till(() => said().some(t => /DOES NOT TURN/.test(t)), 60);
+    till(() => said().some(t => /NOT TURNING/.test(t)), 60);
     out.run = [...FLY.st.run];
     out.again = LAMPS.byId.mcaut.on > 0;
     out.started = till(() => FLY.st.phase === 'TAXI', 500);
@@ -175,10 +175,10 @@ test('the engines’ breakers pulled on the stand: no start, the lamps come on, 
     said: [
       'START 1 BREAKER PULLED',
       'START 2 BREAKER PULLED',
-      'ENGINE 2 DOES NOT TURN, STARTER DEAD',
-      'START 2 BREAKER BACK IN',
-      'ENGINE 1 DOES NOT TURN, STARTER DEAD',
-      'START 1 BREAKER BACK IN',
+      'ENGINE 2 NOT TURNING, STARTER FAILED',
+      'START 2 BREAKER RESET',
+      'ENGINE 1 NOT TURNING, STARTER FAILED',
+      'START 1 BREAKER RESET',
     ],
   });
 });
