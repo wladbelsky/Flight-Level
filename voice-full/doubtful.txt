@@ -33,3 +33,33 @@ cities/ust-kamenogorsk | "Who's coming, Ogorsk?"
 cities/oranjestad | "Orenius died"
 cities/kaunas | "Connors"
 cities/umea | "Boomio"
+
+# batch 3 (cities): said, but the recognisers did not take them for their name, or its first sound is unsure. Listen to these; nothing is missing.
+cities/sundsvall | "Sun's well"
+cities/redding | "Ready?" (meant: Redding)
+cities/rafha | "Brahma"
+cities/ilo | "E-load" (meant: Ee-lo)
+cities/barisal | "Barre-Zell"
+cities/langgur | "Langer"
+cities/miri | "Mary" (meant: Meery)
+cities/qiemo | "Chimo"
+cities/florennes | "Florans"
+cities/alto | "Alt-" (its end may be weak)
+cities/borj-challouf | "Bored shaloof"
+cities/lahr | "Lore"
+cities/ely | "Healy" (meant: Eely)
+cities/taszar | "to S.A.R." (meant: Tah-sahr)
+cities/cerklje | "C'est la clie" (meant: Tserk-lyeh)
+cities/lavan | "Love, Anne"
+cities/utti | "Ooty"
+cities/pau | "Poe" (meant: the French way)
+cities/kayes | "Kai" (meant: the French way)
+cities/quzhou | "Choo-jo"
+cities/lviv | "La viv"
+cities/malselv | "Malsell" (meant: Mawl-selv)
+cities/qingyang | "Ching Yang"
+cities/thuilley-aux-groseilles | "Twee yay, oh, Grozay" (meant: the French way)
+cities/koksijde | "Cokes I do" (meant: Kok-sigh-duh)
+cities/skelleftea | "Shelf Deal" (meant: Shelleftay-o)
+cities/tawau | "Towo"
+cities/jyvaskylan-maalaiskunta | "Jiva skill in Maliskunter"

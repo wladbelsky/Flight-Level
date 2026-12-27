@@ -19,3 +19,12 @@ Some 150 names were spoken from another spelling, because their own misleads an 
 **A few of these are said by their English name and not as the key is written**: Koln - Cologne, Goteborg - Gothenburg, Genova - Genoa, Venezia -
 Venice, Napoli - Naples, Bale - Basel, Oostende - Ostend, Suhaj - Sohag, Enegu - Enugu, Guyana City - Guayana City, Chisinau - Kishinau, Ad Dammam -
 Dammam, Ahl Angad - Angad.
+
+## The cities (batch 3)
+
+The other 2207, in the same folder and the same form, made on 2026-12-27 in the same way: with batch 2 every city of the list is there, 3305. Every
+name was spoken as it is written, 698 of them also from another spelling (`voice-trial/made-by/say3.py`), 28 from three more (`alt3.txt`); 7561 + 3050 +
+363 takes. The takes were ranked as in batch 2 and read by Whisper, and where that left a doubt the take was picked by what was read (`picks.py`);
+of the 2204 names the first round had, 2181 came first among 121. None was checked by ear; the unsure ones are in `doubtful.txt`.
+
+Said by another name than the key: Balti - Beltsy (as it is said there). `kyiv` and `kiev` are two files, Keev and Kee-ev.
