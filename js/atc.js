@@ -151,6 +151,8 @@ const ATC = (() => {
     INCHES[a.cc] ? 'ALTIMETER ' + (q * 0.02953).toFixed(2).replace('.', '') : 'QNH ' + Math.round(q);
   const three = d => String(Math.round(d) % 360 || 360).padStart(3, '0');
   const height = ft => (ft >= 10000 ? 'FL ' + Math.round(ft / 100) : Math.round(ft / 100) * 100 + ' FEET');
+  /* how low the area control lets one down to an airport */
+  const lowest = a => Math.max(10000, Math.round((a.elev + 6000) / 1000) * 1000);
   const COMPASS = ['NORTH', 'NORTH EAST', 'EAST', 'SOUTH EAST', 'SOUTH', 'SOUTH WEST', 'WEST', 'NORTH WEST'];
   const LETTERS =
     'ALFA BRAVO CHARLIE DELTA ECHO FOXTROT GOLF HOTEL INDIA JULIETT KILO LIMA MIKE NOVEMBER OSCAR PAPA QUEBEC ROMEO SIERRA TANGO UNIFORM VICTOR WHISKEY XRAY YANKEE ZULU'.split(
@@ -413,7 +415,7 @@ const ATC = (() => {
       },
       CRUISE: (e, f) => put(e.ms, 'crew', `LEVEL AT ${height(f.st.route.level * 100)}`),
       DESCENT(e, f) {
-        const g = Math.max(10000, Math.round((NAV.find(f.st.to).elev + 6000) / 1000) * 1000);
+        const g = lowest(NAV.find(f.st.to));
         if (f.st.route.level * 100 > g + 2000)
           talk(e.ms, '', '', `DESCEND ${height(g)} WHEN READY`, `DESCEND ${height(g)}`, 0);
       },
@@ -578,15 +580,18 @@ const ATC = (() => {
               put(ms, 'atc', `${call}, ROGER, REPORT ${t.route.pts[t.leg].name}`);
             }
           } else {
+            // where it is going: what a hand has set, the end of the way down, or the cruise; there already: it is to stay there
             const hand = t.ap && t.ap.vert,
-              up = !hand && t.phase === 'CLIMB' && f.S.alt < t.route.level * 100 - 1500;
+              to = hand ? t.ap.alt : t.phase === 'DESCENT' ? lowest(b) : t.route.level * 100,
+              up = f.S.alt < to - 1500,
+              say = `${up ? 'CLIMB' : f.S.alt > to + 1500 ? 'DESCEND' : 'MAINTAIN'} ${height(to)}`;
             over(
               ms,
               near,
               'E',
-              up ? `CLIMBING ${height(Math.min(t.route.level * 100, 24000))}` : height(f.S.alt),
-              up ? `RADAR CONTACT, CLIMB ${height(t.route.level * 100)}` : 'RADAR CONTACT, MAINTAIN',
-              up ? `CLIMB ${height(t.route.level * 100)}` : ''
+              up ? `CLIMBING ${height(hand ? to : Math.min(to, 24000))}` : height(f.S.alt),
+              `RADAR CONTACT, ${say}`,
+              say
             );
           }
         }

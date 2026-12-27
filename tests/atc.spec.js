@@ -56,7 +56,7 @@ for (const [from, to] of [
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // nobody speaks before the last has done, no word is missing
     for (let i = 1; i < L.length; i++) expect(L[i].ms).toBeGreaterThan(L[i - 1].ms);
-    expect(text.filter(t => /undefined|NaN|null|  /.test(t))).toEqual([]);
+    expect(text.filter(t => /undefined|NaN|null|  |(MAINTAIN|CLIMB|DESCEND)$/.test(t))).toEqual([]);
     // (what is said has no colon; a written report may)
     expect(L.filter(l => !(l.who === 'note' ? /^[A-Z0-9 .,:'\-]+$/ : /^[A-Z0-9 .,'\-]+$/).test(l.text))).toEqual([]);
     // a voice frequency is one of the air band; far out over the sea it is short wave
@@ -66,6 +66,42 @@ for (const [from, to] of [
       expect(+mhz, l.text).toBeLessThan(137);
     }
   });
+
+/* a sector further on the level is always said, whichever way it is going (the user, 2026-12-27: "RADAR CONTACT, MAINTAIN" and no more) */
+test('the next control says which level to hold, to climb or to descend to', () => {
+  const next = o => {
+    const f = FLIGHT.create({ at: 'EGLL', ms: Date.UTC(2026, 11, 24, 6), seed: 3, auto: false, wait: 1, quick: true }),
+      w = ATC.create({ call: 'TANGENT 417' });
+    expect(f.go('LIRF')).toBe('');
+    for (let t = 0; t < 9000 && !(f.st.phase === 'CRUISE' && f.st.t > 60); t++) f.step(1);
+    f.events.length = 0;
+    const st = { ...f.st, phase: o.phase || 'CRUISE', ap: o.ap || null, route: { ...f.st.route, level: 350 } };
+    const L = w.tick({ st, S: { ...f.S, alt: o.alt } });
+    // (what waits its turn is said a little later)
+    st.ms += 60e3;
+    L.push(...w.tick({ st, S: { ...f.S, alt: o.alt } }));
+    return L.map(l => l.text).filter(t => /FL|FEET/.test(t));
+  };
+  const vert = alt => ({ hdg: null, spd: null, vert: 'flch', alt });
+  for (const [o, hello, say] of [
+    [{ alt: 35010 }, 'FL 350', 'MAINTAIN FL 350'],
+    [{ alt: 34100, phase: 'CLIMB' }, 'FL 341', 'MAINTAIN FL 350'],
+    [{ alt: 21000, phase: 'CLIMB' }, 'CLIMBING FL 240', 'CLIMB FL 350'],
+    [{ alt: 28000, phase: 'DESCENT' }, 'FL 280', 'DESCEND FL 100'],
+    // (no cabin air: the level has been taken down)
+    [{ alt: 39000 }, 'FL 390', 'DESCEND FL 350'],
+    [{ alt: 35000, ap: vert(29000) }, 'FL 350', 'DESCEND FL 290'],
+    [{ alt: 29000, ap: vert(29000) }, 'FL 290', 'MAINTAIN FL 290'],
+    [{ alt: 29000, ap: vert(37000) }, 'CLIMBING FL 370', 'CLIMB FL 370'],
+  ]) {
+    const [a, b, c] = next(o);
+    expect([a.split(', ').at(-1), b, c], JSON.stringify(o)).toEqual([
+      hello,
+      `TANGENT 417, RADAR CONTACT, ${say}`,
+      `${say}, 417`,
+    ]);
+  }
+});
 
 test('the tower’s frequency is the airport’s own', () => {
   const L = listen('UAAA', 'UACC').map(l => l.text);

@@ -26,7 +26,17 @@ async function keep(c, k, res) {
   }
 }
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+/* (the recordings lay in js/data till v=75: their old copies, up to 20 MB, go) */
+const MOVED = /\/js\/data\/(cabin|calls|voices|cities\/\d+)\.js$/;
+self.addEventListener('activate', e =>
+  e.waitUntil(
+    (async () => {
+      await self.clients.claim();
+      const c = await caches.open(CACHE);
+      for (const q of await c.keys()) if (MOVED.test(new URL(q.url).pathname)) await c.delete(q);
+    })()
+  )
+);
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (skip(r)) return;

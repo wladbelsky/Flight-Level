@@ -1,6 +1,6 @@
 'use strict';
 /* What is said on the radio, put together of recorded pieces (the user, 2026-12-24). PURE: which pieces, in which order; js/sound.js plays
-   them. A line is spoken as js/atc.js `aloud` has it; at every place the longest phrase there is (js/data/voices.js) is taken. What is
+   them. A line is spoken as js/atc.js `aloud` has it; at every place the longest phrase there is (assets/voices.js) is taken. What is
    none: a city, if it is recorded (`cities`), else the line does without it; else a waypoint, by the alphabet. */
 const VOICE = (() => {
   const GAP = 0.008, // s between two pieces, at a comma, between two speakers (the user, 2026-12-24: shorter than they were)

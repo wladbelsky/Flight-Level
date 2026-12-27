@@ -191,7 +191,7 @@ test('the airframe creaks in a climb and a turn, takes blows in rough air, lies 
 
 test('on the way in the heights are called out, each once, through the loudspeaker', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&to=UACC&seed=3' });
-  await wp.page.addScriptTag({ path: 'js/data/calls.js' });
+  await wp.page.addScriptTag({ path: 'assets/calls.js' });
   const r = await wp.eval(async () => {
     const said = [],
       say = SOUND.speak.bind(SOUND),
@@ -244,7 +244,7 @@ test('on the way in the heights are called out, each once, through the loudspeak
 test('a height is heard over the cabin on the approach, on small loudspeakers too', async ({ wp }) => {
   await wp.boot({ query: 'q=low' });
   await wp.eval(ears);
-  for (const f of ['cabin', 'calls']) await wp.page.addScriptTag({ path: `js/data/${f}.js` });
+  for (const f of ['cabin', 'calls']) await wp.page.addScriptTag({ path: `assets/${f}.js` });
   const r = await wp.eval(async () => {
     SOUND.strain = () => 0;
     let said = false;
@@ -284,7 +284,7 @@ test('the controllers speak: one after another, over the hum, off with the switc
 }) => {
   await wp.boot({ query: 'q=low' });
   await wp.eval(ears);
-  for (const f of ['cabin', 'calls', 'voices']) await wp.page.addScriptTag({ path: `js/data/${f}.js` });
+  for (const f of ['cabin', 'calls', 'voices']) await wp.page.addScriptTag({ path: `assets/${f}.js` });
   const r = await wp.eval(async () => {
     SOUND.strain = () => 0;
     const out = {};
@@ -351,7 +351,7 @@ test('the controllers speak: one after another, over the hum, off with the switc
 
 test('whatever is said on a flight is put together of what is recorded; only waypoints are spelt', async ({ wp }) => {
   await wp.boot({ query: 'from=EGLL&to=LIRF&seed=3&events=often' });
-  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
+  await wp.page.addScriptTag({ path: 'assets/voices.js' });
   const r = await wp.eval(() => {
     const lines = [];
     for (let i = 0; i < 16000 && FLY.st.phase !== 'SHUTDOWN'; i++) {
@@ -417,7 +417,7 @@ test('a city is named once its file is here, and only the files of a flight are 
   page.on('request', q => q.url().includes('/cities/') && asked.push(q.url()));
   await wp.boot({ query: 'q=low' });
   await wp.eval(ears);
-  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
+  await wp.page.addScriptTag({ path: 'assets/voices.js' });
   const r = await wp.eval(async () => {
     const out = {},
       L = ['atc', 'TANGENT 417, CONTACT PARIS CONTROL 134.575', 'LONDON CONTROL'],
@@ -449,9 +449,9 @@ test('every city that is recorded is one the controllers can name, and lies in t
   wp,
 }) => {
   await wp.boot({ query: 'q=low' });
-  await wp.page.addScriptTag({ path: 'js/data/voices.js' });
-  const files = fs.readdirSync(path.join(__dirname, '..', 'js', 'data', 'cities'));
-  for (const f of files) await wp.page.addScriptTag({ path: 'js/data/cities/' + f });
+  await wp.page.addScriptTag({ path: 'assets/voices.js' });
+  const files = fs.readdirSync(path.join(__dirname, '..', 'assets', 'cities'));
+  for (const f of files) await wp.page.addScriptTag({ path: 'assets/cities/' + f });
   const r = await wp.eval(() => {
     const { cities, towns, atc } = DATA_VOICES,
       keys = Object.keys(cities),
@@ -565,7 +565,7 @@ test('keys and knobs click under the hand; hours flown on in a moment make no so
 test('the wheels are heard as they go down, on small loudspeakers too', async ({ wp }) => {
   await wp.boot({ query: 'q=low' });
   await wp.eval(ears);
-  await wp.page.addScriptTag({ path: 'js/data/cabin.js' });
+  await wp.page.addScriptTag({ path: 'assets/cabin.js' });
   const r = await wp.eval(async () => {
     SOUND.strain = () => 0;
     const b = await hear(14, t => {

@@ -347,7 +347,7 @@ for (const name of ['sound', 'sound-airframe'])
     await wp.boot({ query: 'from=UAAA&to=UACC&seed=3&q=low' });
     await wp.eval(ears);
     // (the 737 under it, as a browser has it after the first click)
-    await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+    await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'assets', 'cabin.js') });
     const b64 = await wp.eval(async name => {
       const R = 24000,
         S = () => FLY.S,
@@ -420,7 +420,7 @@ for (const name of ['sound', 'sound-airframe'])
 test('sound-fuel', async ({ wp }) => {
   await wp.boot({ query: 'from=UAAA&seed=3&q=low' });
   await wp.eval(ears);
-  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'assets', 'cabin.js') });
   const b64 = await wp.eval(async () => {
     let went = false;
     return wav(
@@ -440,11 +440,11 @@ test('sound-fuel', async ({ wp }) => {
   fs.writeFileSync(path.join(OUT, 'sound-fuel.wav'), Buffer.from(b64, 'base64'));
 });
 
-/* every creak of js/data/cabin.js, five seconds each, over the hum of the cruise (review/sound-creaks.wav) */
+/* every creak of assets/cabin.js, five seconds each, over the hum of the cruise (review/sound-creaks.wav) */
 test('sound-creaks', async ({ wp }) => {
   await wp.boot({ query: 'q=low' });
   await wp.eval(ears);
-  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'js', 'data', 'cabin.js') });
+  await wp.page.addScriptTag({ path: path.resolve(__dirname, '..', 'assets', 'cabin.js') });
   const b64 = await wp.eval(async () => {
     const n = DATA_CABIN.creaks.length;
     let next = 0;

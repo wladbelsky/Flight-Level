@@ -1,7 +1,7 @@
 'use strict';
 /* What is heard in the cockpit. **A browser only** (`allowed`): in Wallpaper Engine a desktop that hums is not asked for;
    `?sound=1|0` is an order. Two things together: under everything lies the inside of real airliners, some loops of it, and real
-   metal that creaks (js/data/cabin.js, asked for only when it is to be heard; `beds` says how much of each); over it all that must follow the
+   metal that creaks (assets/cabin.js, asked for only when it is to be heard; `beds` says how much of each); over it all that must follow the
    hands is made here out of noise and a few tones. Without that file it is all made here.
    **Every sound has its cause on the panel** and follows what the hands show (`S`):
    - what goes on (`follow`): each engine by its N1 (a rumble, the shaft's buzz, the fan's whine; the two never quite
@@ -73,7 +73,7 @@ const SOUND = {
   },
   fetch(f, done, fail = null) {
     const s = document.createElement('script');
-    s.src = `js/data/${f}.js?v=${WATCH.V}`;
+    s.src = `assets/${f}.js?v=${WATCH.V}`;
     s.onload = () => this.ctx && done && done();
     s.onerror = fail;
     document.head.append(s);
@@ -683,7 +683,7 @@ const SOUND = {
     } else this.puff({ f: 1300, q: 2, at, len: 0.02, g: far * 0.5 });
   },
   /* ---------- the voice ---------- */
-  /* The heights over the ground called out on the way in, by a voice that is nobody's (js/data/calls.js, chosen by the user on 2026-12-24;
+  /* The heights over the ground called out on the way in, by a voice that is nobody's (assets/calls.js, chosen by the user on 2026-12-24;
      the browser's own were tried before, and a telephone has none) through the small loudspeaker over the panel */
   CALL: {
     1000: 'one thousand',
@@ -751,7 +751,7 @@ const SOUND = {
     s.start();
   },
   /* The controllers, we, and the others on the frequency (the user, 2026-12-24), put together of recorded pieces (js/voice.js,
-     js/data/voices.js) and led through a radio of our own: narrow, pressed together, a click and a hiss as long as somebody holds his
+     assets/voices.js) and led through a radio of our own: narrow, pressed together, a click and a hiss as long as somebody holds his
      button. One voice for all controllers, one for all pilots: each station and each callsign is a little higher or lower */
   voices() {
     if (typeof DATA_VOICES === 'undefined' || this.V.set) return;
@@ -781,7 +781,7 @@ const SOUND = {
     const p = DATA_VOICES[role][q.k];
     return p[q.end ? 'end' : 'mid'] || p.mid || p.end;
   },
-  /* The cities (the controllers' voice alone) lie some two dozen to a file, js/data/cities: asked for when a line that names one is laid
+  /* The cities (the controllers' voice alone) lie some two dozen to a file, assets/cities: asked for when a line that names one is laid
      out, some seconds before it is heard. → is it here */
   towns: new Set(),
   city(k) {
