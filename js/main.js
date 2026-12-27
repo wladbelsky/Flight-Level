@@ -677,8 +677,10 @@ function receive(S, st) {
     const e = st.to && st.togo < 45 && S.ra > 0 && NAV.find(st.to).ends.find(e => e.id === st.route.arr),
       b = e ? null : RADIO.best(st.lat, st.lon, st.track ?? st.hdg, Math.max(3000, S.alt));
     TUNE.want = e ? RADIO.ils(e) : b ? b.freq : 0;
+    TUNE.ils = !!e;
   }
   S.navWant = TUNE.want;
+  S.navIls = TUNE.ils;
   const n = (S.nav = CB.dead('vor') ? null : RADIO.read(DESK.nav, DESK.crs, st.lat, st.lon, Math.max(1500, S.alt)));
   S.crsWant = S.crs;
   S.src = 'LNAV';

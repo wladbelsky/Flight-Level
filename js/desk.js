@@ -20,7 +20,7 @@ const DESK = {
   ndSet: null, // the phase of flight in which one chose the range oneself
   layers: { ARPT: true, STA: true, WPT: true, AWY: false, WXR: true, TERR: true, TFC: true },
   on: {}, // the lamps of the autopilot's strip
-  navBy: 'crew', // who tunes the receiver: crew | hand
+  navBy: 'crew', // who tunes the receiver: crew | hand (hand: never the crew)
   baroBy: 'crew', // … and sets the altimeter
   gearBy: 0, // s for which the lever stays where a hand has put it
   autoNext: true,
@@ -39,6 +39,7 @@ const DESK = {
      else what the crew flies by */
   mine: {},
   MINE: 45,
+  TUNED: [600, 120], // s a frequency of one's own stays on NAV 1: on the way, near the runway (the user, 2026-12-27)
   crew(S, dt) {
     for (const k in this.mine) if ((this.mine[k] -= dt) <= 0) delete this.mine[k];
     const ap = S.ap || {},
@@ -63,6 +64,9 @@ const DESK = {
     set('vs', Math.round(S.vs / 100) * 100);
     if (S.crsWant !== undefined) set('crs', Math.round(S.crsWant) || 360);
     if (this.baroBy === 'crew') set('qnh', S.qnh);
+    // (as the runway's beam comes within reach the crew tunes to it at once)
+    if (S.navIls && !this.beam) delete this.mine.nav;
+    this.beam = !!S.navIls;
     if (this.navBy === 'crew' && S.navWant) set('nav', S.navWant);
     // the map's range, till one chooses it: wide high up, close near the ground; one's own stands till the phase changes
     const band = S.ra <= 0 ? 'GND' : S.phase === 'CRUISE' ? 'CRUISE' : S.near ? 'NEAR' : S.ra < 9000 ? 'LOW' : 'HIGH';
@@ -125,7 +129,7 @@ const DESK = {
     } else return;
     if (['spd', 'hdg', 'crs', 'alt', 'vs'].includes(id)) this.mine[id] = this.MINE;
     if (id === 'baro') this.mine.qnh = this.MINE;
-    if (id === 'nav') this.navBy = 'hand';
+    if (id === 'nav') this.mine.nav = this.TUNED[this.beam ? 1 : 0];
     // a number that steers already steers on as it is turned
     const ap = FLY.st.ap;
     if (ap) {
@@ -284,6 +288,8 @@ const DESK = {
     for (const k of this.KEPT) o[k] = this[k];
     // (before stage 8 the radar's button did nothing: what was kept of it then does not count)
     o.wxr = 1;
+    // (and till v=76 a turn of the knob alone left the receiver to the hand for good)
+    o.tune = 1;
     // (a page the crew has opened is the log's again)
     if (CHECK.lent) o.page = 'LOG';
     o.checks = CHECK.it.over;
@@ -292,6 +298,7 @@ const DESK = {
   take(o) {
     if (!o) return;
     for (const k of this.KEPT) if (typeof o[k] === typeof this[k] && k !== 'layers') this[k] = o[k];
+    if (!o.tune) this.navBy = 'crew';
     for (const l in this.layers)
       if (o.layers && typeof o.layers[l] === 'boolean' && (l !== 'WXR' || o.wxr)) this.layers[l] = o.layers[l];
     this.lightAt = clamp(this.lightAt | 0, 0, 6);

@@ -105,6 +105,73 @@ test('towards the ground it is taken from the hand: over plains, and before moun
   expect(g.st.phase).toBe('CLIMB');
 });
 
+/* the user, 2026-12-27: "see that no knob breaks the game". Each of these once flew on for hours with nothing in the tanks */
+for (const [name, from, to, does] of [
+  ['as fast as it can', 'EFHK', 'RJTT', (f, t) => t % 30 === 0 && f.hand('spd', 350)],
+  ['as slow as it can', 'KJFK', 'EGLL', (f, t) => t % 30 === 0 && f.hand('spd', 100)],
+  ['the wheels hanging out', 'EFHK', 'RJTT', (f, t) => t % 45 === 0 && (f.st.gearSet = 1)],
+  ['away from there', 'EFHK', 'RJTT', (f, t) => t % 30 === 0 && f.hand('hdg', 270)],
+  ['round and round the runway', 'UAAA', 'UACC', f => f.st.phase === 'APPROACH' && f.S.ra < 1500 && f.again()],
+])
+  test(`with “until cancelled”, ${name}: before the fuel is gone it is taken from the hand, and it lands`, () => {
+    const f = begin(from, to, { often: 'never' });
+    f.st.limit = 0;
+    let least = Infinity;
+    for (let t = 0; t < 30 * 3600 && (f.st.to || t < 60); t++) {
+      if (['CRUISE', 'DESCENT', 'APPROACH'].includes(f.st.phase)) does(f, t);
+      f.step(1);
+      f.events.length = 0;
+      least = Math.min(least, f.st.fuel);
+    }
+    expect(f.st.at).toBe(to);
+    expect(least).toBeGreaterThan(700);
+    expect(f.st.land.fpm).toBeGreaterThan(-520);
+  });
+
+test('held down again and again before a mountain range, it still comes over it', () => {
+  // from 43 degrees southwards 14 000 feet higher within thirty miles, as the Andes stand beside Santiago
+  const ground = la => 2000 + 14000 * Math.min(1, Math.max(0, (43 - la) * 2)),
+    f = begin('UAAA', 'UATE', { ground });
+  until(f, f => f.st.phase === 'CLIMB' && f.S.alt > 9000);
+  f.st.limit = 0;
+  let least = Infinity;
+  for (let t = 0; t < 1200; t++) {
+    if (t % 30 === 0) f.hand('alt', 1000);
+    if (!f.st.ap || f.st.ap.hdg === null) f.hand('hdg', 180);
+    f.step(1);
+    least = Math.min(least, f.S.alt - ground(f.st.lat));
+  }
+  expect(f.st.lat).toBeLessThan(42.4);
+  expect(least).toBeGreaterThan(200);
+});
+
+test('it does not climb where it is too heavy to fly: told once, and never near its slowest', () => {
+  const f = begin('EFHK', 'RJTT', { often: 'never' });
+  until(f, f => f.st.phase === 'CRUISE' && f.st.t > 60);
+  f.st.limit = 0;
+  f.events.length = 0;
+  f.hand('alt', 43000);
+  f.hand('spd', 100);
+  let least = 9,
+    told = 0;
+  const { PLANE } = load('plane'),
+    look = sec => {
+      for (let t = 0; t < sec; t++) {
+        f.step(1);
+        told += f.events.splice(0).filter(e => e.k === 'HEAVY').length;
+        least = Math.min(least, f.S.ias / PLANE.stall(f.st.kg + f.st.fuel, 0));
+      }
+    };
+  look(3600);
+  expect(told).toBe(1);
+  expect(f.S.alt).toBeLessThan(41000);
+  // given back it cruises on at a height it can hold
+  f.give('all');
+  look(3600);
+  expect(Math.abs(f.S.alt - f.st.route.level * 100)).toBeLessThan(1300);
+  expect(least).toBeGreaterThan(1.08);
+});
+
 test('whatever the hands do on the way, it lands where it was going', () => {
   const rnd = stream(SEED * 53),
     A = NAV.airports.filter(a => a.sched),

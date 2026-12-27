@@ -469,6 +469,7 @@ const ATC = (() => {
         );
         put(e.ms, 'atc', `${call}, ROGER, ${to} APPROVED`, 2);
       },
+      HEAVY: e => put(e.ms, 'crew', `TOO HEAVY FOR ${height(e.ft)}`),
       LIDOFF: e =>
         talk(
           e.ms,

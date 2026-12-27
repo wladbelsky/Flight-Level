@@ -463,9 +463,12 @@ const FLIGHT = (() => {
             1,
             pts.findIndex(p => p.nm >= f * nm)
           ),
+          a = pts[i - 1],
           p = pts[i],
-          w = AIR.wind(p.lat, p.lon, level * 100, st.ms);
-        tail -= (w.kt * Math.cos((w.dir - NAV.bearing(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon)) * RAD)) / 5;
+          // (the place itself, not the leg's end: a leg may be an ocean wide)
+          [lat, lon] = NAV.onward(a.lat, a.lon, NAV.bearing(a.lat, a.lon, p.lat, p.lon), Math.max(0, f * nm - a.nm)),
+          w = AIR.wind(lat, lon, level * 100, st.ms);
+        tail -= (w.kt * Math.cos((w.dir - NAV.bearing(lat, lon, p.lat, p.lon)) * RAD)) / 5;
       }
       return tail;
     }
@@ -750,10 +753,13 @@ const FLIGHT = (() => {
     /* st.ap: { hdg (magnetic) or null, vert null | 'alt' | 'vs' | 'flch', alt, vs, spd or null, t (s since it was last
        touched) }. What is null is flown as planned. */
     const lateral = dt => (st.ap && st.ap.hdg !== null ? heading(dt, st.ap.hdg) : steer(dt));
-    const chosen = (vt, sp) =>
-      st.ap && st.ap.spd !== null
-        ? hold(st.ap.spd, sp.least[st.flapSet] ?? sp.least[0], Math.min(S.vmo - 6, st.flap > 0.5 ? 240 : 400))
-        : vt;
+    /* (on the way up no slower than lets the flaps come in, a notch at a time: it once climbed to the top with them out) */
+    const chosen = (vt, sp) => {
+      if (!st.ap || st.ap.spd === null) return vt;
+      const up = st.phase !== 'DESCENT' && st.alt - st.ground > 1500,
+        flap = up ? [0, 1, 5, 15].findLast(f => f < st.flapSet) || 0 : st.flapSet;
+      return hold(st.ap.spd, sp.least[flap] ?? sp.least[0], Math.min(S.vmo - 6, st.flap > 0.5 ? 240 : 400));
+    };
     function heading(dt, mag) {
       const P = st.route.pts,
         goal = (mag + NAV.variation(st.lat, st.lon) + 360) % 360,
@@ -788,8 +794,10 @@ const FLIGHT = (() => {
       if (['APPROACH', 'FLARE'].includes(st.phase)) return 'ON APPROACH';
       if (!AIRBORNE.includes(st.phase)) return 'ONLY IN FLIGHT';
       if (high() < 34) return 'ON APPROACH';
+      if (scarce()) return 'LOW FUEL';
       const ap = st.ap || (st.ap = { hdg: null, vert: null, alt: 0, vs: 0, spd: null, t: 0 });
       ap.t = 0;
+      if (what === 'alt' || what === 'vs') ap.heavy = 0;
       if (what === 'hdg') ap.hdg = v;
       if (what === 'spd') ap.spd = v;
       if (what === 'alt') [ap.vert, ap.alt] = ['flch', hold(v, 1000, 43000)];
@@ -1025,7 +1033,7 @@ const FLIGHT = (() => {
     const others = (lat, lon, nm = 450) =>
       NAV.nearAirports(lat, lon, nm)
         .map(([i, d]) => [NAV.airports[i], d])
-        .filter(([a]) => a.sched && a.icao !== st.to && fog(a) > 500)
+        .filter(([a]) => a.sched && a.icao !== st.to && fog(a) > Math.max(500, st.dh ?? 0))
         .map(([a, d]) => [a, (d + 25) * (a.sched === 2 ? 1 : 1.35)])
         .sort((a, b) => a[1] - b[1])
         .map(([a]) => a);
@@ -1087,6 +1095,8 @@ const FLIGHT = (() => {
     /* by one's own word: → '' or why not */
     function again() {
       if (st.phase !== 'APPROACH' || S.ra < 80) return 'ONLY ON APPROACH';
+      // (a round takes some 700 kg: enough for that, and for one more that is not of one's own choice)
+      if (st.fuel < 4500) return 'LOW FUEL';
       goround('CREW');
       return '';
     }
@@ -1180,23 +1190,39 @@ const FLIGHT = (() => {
       }
     }
 
+    /* No more fuel than it takes to get there and hold a little, with the wind there is and the climb that is still to be made: nothing
+       that costs more is done from here on, by whatever hand (the user, 2026-12-27) */
+    let behind = { ms: -1e12 };
+    function scarce() {
+      const { route: r } = st;
+      if (Math.abs(st.ms - behind.ms) > 60e3 || behind.r !== r.pts) {
+        const pts = through(r.pts.slice(st.leg));
+        behind = { ms: st.ms, r: r.pts, tail: tailwind(pts, pts[pts.length - 1].nm, r.level) };
+      }
+      const climb = high() > 90 ? Math.max(0, r.level * 100 - st.alt) * 0.05 : 0;
+      return PLANE.fuelFor(st.togo, behind.tail) - 5000 + climb > st.fuel;
+    }
     /* what takes the hand off the knobs */
     function guard(dt) {
       const ap = st.ap;
       ap.t += dt;
       let why = '';
       if (ap.hdg !== null || ap.vert) {
-        // the ground here and some miles ahead
+        // the ground here and ahead; what is farther off may be higher by as much as it can climb till there (the user, 2026-12-27: held low
+        // out of Santiago it met the Andes)
         let top = st.ground;
         if (o.ground)
-          for (const d of [0, 2, 4, 7])
-            top = Math.max(top, o.ground(...NAV.onward(st.lat, st.lon, st.track ?? st.hdg, d)));
+          for (const d of [0, 2, 4, 7, 11, 16, 22, 30])
+            top = Math.max(
+              top,
+              o.ground(...NAV.onward(st.lat, st.lon, st.track ?? st.hdg, d)) - 220 * Math.max(0, d - 7)
+            );
         if (st.alt < top + 1500 && st.vs < 300) {
           st.route.level = Math.max(st.route.level, Math.ceil((top + 3000) / 1000) * 10);
           why = 'TERRAIN';
         } else if (high() < 33) why = 'APPROACH';
-        else if (PLANE.fuelFor(st.togo) - 5000 > st.fuel) why = 'FUEL';
       }
+      if (!why && scarce()) why = 'FUEL';
       if (!why && st.limit !== 0 && ap.t > (st.limit || HANDS)) why = 'TIME';
       if (why) give('all', why);
       if (why === 'TERRAIN') phase('CLIMB');
@@ -1218,6 +1244,9 @@ const FLIGHT = (() => {
         on = [0, 1].map(i => +(st.run[i] >= 1)),
         T = (most / 2) * (PLANE.partOf(st.n1[0]) * on[0] + PLANE.partOf(st.n1[1]) * on[1]);
       let part, climb;
+      // so heavy, so high, that it cannot hold the least speed there: it goes no higher, or sinks to where it can (the user, 2026-12-27)
+      const least = st.alt < 10000 ? 0 : (PLANE.speeds(kg).least[st.flapSet] ?? 0) - 4,
+        ceil = ias < least ? (ias - least) * 90 : Infinity;
       if (open !== null) {
         const a = hold((vt - ias) * 0.055, -0.35, 0.5);
         // (too fast still, after a dive: the thrust waits till the climb has taken the speed off)
@@ -1225,10 +1254,11 @@ const FLIGHT = (() => {
         // (`sink`: down with the engines idling, as steep as the speed asks)
         climb = (((T - D) / kg - a) / G) * V * (60 / FT);
         climb = sink ? hold(climb, -4200, -300) : hold(climb, st.alt - st.ground < 1500 ? 700 : 250, 4200);
+        climb = Math.min(climb, ceil);
         st.brake = near(st.brake, 0, dt);
       } else {
         const a = hold((vt - ias) * 0.09, -0.9, 0.7);
-        climb = vs;
+        climb = Math.min(vs, ceil);
         part = (D + kg * (a + (G * climb * (FT / 60)) / V)) / most;
         // (no steeper than the engines can hold the speed)
         const can = ((PLANE.climb(st.alt) + 0.06) * (on[0] + on[1])) / 2;
@@ -1242,6 +1272,7 @@ const FLIGHT = (() => {
           dt / 2.5
         );
       }
+      if (ceil < Infinity) heavy();
       // (one engine does the work of two, as far as it can)
       if (on[0] + on[1] === 1 && open === null) part *= 2;
       const n1 = hold(PLANE.n1Of(part), PLANE.IDLE.air, PLANE.n1Of(PLANE.TAKEOFF));
@@ -1262,6 +1293,16 @@ const FLIGHT = (() => {
       turnRate = ((G * Math.tan(st.roll * RAD)) / V / RAD) * 1;
       st.hdg = (st.hdg + turnRate * dt + 360) % 360;
       travel(dt);
+    }
+    /* told once; and the plan is content with the level it has */
+    function heavy() {
+      const ap = st.ap;
+      if (ap && ap.vert) {
+        if (ap.heavy || ap.alt < st.alt + 700) return;
+        ap.heavy = 1;
+        say('HEAVY', { ft: ap.alt });
+      } else if (st.phase === 'CRUISE' && st.route.level * 100 > st.alt + 1200)
+        st.route.level = Math.floor(st.alt / 1000) * 10;
     }
     function travel(dt) {
       const w = (wind.dir + 180) * RAD,
@@ -1932,6 +1973,8 @@ const FLIGHT = (() => {
           }
           luck();
           lid();
+          // (wheels that hang out for hours cost half as much again)
+          if (st.gearSet && high() > 40 && scarce()) st.gearSet = 0;
         }
       }
       if (st.ap) guard(dt);

@@ -288,10 +288,53 @@ test('the compass shows the VOR with the map at VOR, the runway’s beam near it
   });
   expect(await at()).toEqual({ src: 'ILS', nav: 'ILS', by: 'crew' });
   expect(await wp.eval(() => Math.abs(FLY.S.dev))).toBeLessThan(0.2);
-  // tuned by hand it stays so
-  await wp.eval(() => DESK.turn('nav', 1));
+  // a frequency of one's own stands for a while, then the crew's again, and the setting is not touched (the user, 2026-12-27)
+  const tuned = () => wp.eval(() => [+(DESK.nav - FLY.S.navWant).toFixed(2), DESK.navBy]);
+  expect(await tuned()).toEqual([0, 'crew']);
+  await wp.eval(() => {
+    // (it stays in the air meanwhile)
+    FLY.step = () => {};
+    DESK.turn('nav', 1);
+  });
   await wp.sim(30);
-  expect((await at()).by).toBe('hand');
+  expect(await tuned()).toEqual([0.05, 'crew']);
+  await wp.sim(95);
+  expect(await tuned()).toEqual([0, 'crew']);
+  // on SETUP the hand alone: the crew never
+  await wp.eval(() => {
+    DESK.navBy = 'hand';
+    DESK.turn('nav', 1);
+  });
+  await wp.sim(130);
+  expect(await tuned()).toEqual([0.05, 'hand']);
+});
+
+test('on the way a frequency of one’s own stands ten minutes, or till the runway’s beam is within reach', async ({
+  wp,
+}) => {
+  await wp.boot({ query: 'from=EDDF&to=LEMD&seed=4&ahead=2400' });
+  const r = await wp.eval(() => {
+    const own = () => 'nav' in DESK.mine,
+      out = [];
+    step(0.05);
+    DESK.turn('nav', 1);
+    DESK.crew(FLY.S, 590);
+    out.push(own());
+    DESK.crew(FLY.S, 20);
+    out.push(own());
+    DESK.turn('nav', 1);
+    DESK.crew({ ...FLY.S, navIls: true, navWant: 110.3 }, 0.1);
+    out.push(own(), DESK.nav);
+    // (what an older version kept: a turn of the knob had set it to the hand)
+    const k = DESK.keep();
+    DESK.take({ ...k, navBy: 'hand' });
+    out.push(DESK.navBy);
+    delete k.tune;
+    DESK.take({ ...k, navBy: 'hand' });
+    out.push(DESK.navBy);
+    return out;
+  });
+  expect(r).toEqual([true, false, false, 110.3, 'hand', 'crew']);
 });
 
 test('the still layer is drawn anew only when something in it has moved', async ({ wp }) => {
