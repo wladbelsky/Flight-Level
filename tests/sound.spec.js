@@ -461,10 +461,18 @@ test('every city that is recorded is one the controllers can name, and lies in t
         // (Lima and Quebec are words of the alphabet as well: those pieces do)
         return !towns[k] || towns[k].length !== cities[k][1] || towns[k].length < 1200 || q[1].k !== k;
       });
-    return { n: keys.length, same: Object.keys(towns).length, bad, files: new Set(keys.map(k => cities[k][0])).size };
+    const none = [...new Set(NAV.airports.map(a => ATC.aloud(ATC.city(a)).toLowerCase()))].filter(k => !(k in cities));
+    return {
+      n: keys.length,
+      none,
+      same: Object.keys(towns).length,
+      bad,
+      files: new Set(keys.map(k => cities[k][0])).size,
+    };
   });
   expect(r.bad).toEqual([]);
-  expect(r.n).toBeGreaterThan(1000);
+  // no airport whose city would be left out
+  expect(r.none).toEqual([]);
   expect(r.same).toBe(r.n);
   expect(r.files).toBe(files.length);
 });

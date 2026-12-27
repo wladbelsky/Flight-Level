@@ -109,7 +109,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=73`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=74`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -278,9 +278,9 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 - The controllers, we and the others are put together of pieces: `js/voice.js` (pure: which ones), `js/data/voices.js` (358 of them, 1.8 MB, `tools/build_voices.py`),
   `SOUND.talk` (the radio, one after another, `free`); `ATC.lasts` lays the log out by how long a line really takes. The list to be recorded: branch `atc-voice-list`.
   A new phrase in js/atc.js needs a new piece (a test says so).
-- The cities: the 1098 busiest, the controllers' voice alone (we say "destination" and the station alone), `js/data/cities/<n>.js` (46 files of 24 neighbours, 5.6 MB
-  in all, 120 KB each). `SOUND.city` asks for a file when a line that names one is laid out (`lasts`); while it is not here, or the city is none of them, the line does
-  without the name. The screen has the name of the data, the voice the English one (KOLN: Cologne). The other 2207: not recorded; more files in, `tools/build_voices.py` again.
+- The cities: all 3305 of the list, the controllers' voice alone (we say "destination" and the station alone), `js/data/cities/<n>.js` (138 files of 24 neighbours, 17 MB
+  in all, 120 KB each). `SOUND.city` asks for a file when a line that names one is laid out (`lasts`); while it is not here, or the city is none of them (new airports in the data: a test says so), the line does
+  without the name. The screen has the name of the data, the voice the English one (KOLN: Cologne). More files in: `tools/build_voices.py` again.
 - **The controllers speak** (a trial, the user, 2026-12-24; off till switched on in the drawer: `SOUND.set.atc`): `ATC.aloud(text)` makes a line of the log
   speakable, `SOUND.talk` says it, a station a voice; no radio effect on the voice itself, the browser's speech cannot be led through ours.
 - **Recordings: look where they come from, not only at the label.** FGMEMBERS/767-300 says GPL, but its `gear.wav` is signed Microsoft
