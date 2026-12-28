@@ -47,7 +47,12 @@ or take the autopilot's knobs in your own hands.
 - **A working autopilot**: set your own heading, altitude, vertical speed or speed, then hand control back.
 
 ## Install
-- **Wallpaper Engine**: copy the folder into `…/wallpaper_engine/projects/myprojects/`, or open `project.json` with the editor.
+- **Wallpaper Engine**: put these into a folder of their own in `…/wallpaper_engine/projects/myprojects/`: `project.json`, `index.html`,
+  `style.css`, `preview.gif`, `js/`, and for the licences `LICENSE.md`, `CREDITS.md`, `licenses/` (about 10 MB). The rest is not needed
+  there: `assets/` holds only the recordings, and the wallpaper is silent. In PowerShell, from this folder, into `Flight Level WE` beside it:
+  ```powershell
+  $to = '../Flight Level WE'; New-Item -ItemType Directory -Force $to | Out-Null; Copy-Item -Recurse -Force project.json, index.html, style.css, preview.gif, js, LICENSE.md, CREDITS.md, licenses $to
+  ```
 - **A browser**: the [hosted page](https://wladbelsky.github.io/Flight-Level/), or `python tools/serve.py 8783` and
   http://127.0.0.1:8783. On a telephone: two fingers zoom, one drags, two taps go near and back.
 - **As an app**: on the hosted page, the gear → *Install as an app* (Chrome, Edge), or the browser's own menu; on an iPhone *Share → Add to

@@ -107,7 +107,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `js/main.js` | properties, renderer, `CAM`, `HAND` (pointer), `PIPE` (the two layers), `FLY` (the flight), `ATIS` (its controllers), `LOG`, `OWNER` / `choose`, `follow` (crew's settings, lamps), `shake` / `sway`, frame limit, `perfReport` |
 | `js/properties.js` | **generated** from `project.json` by `tools/gen_properties.py` |
 | `js/data/font.js` | **generated** by `tools/pack_font.py` |
-| `assets/` | the recordings, apart from the code (the user, 2026-12-27: to tell them apart in the Workshop): `cabin.js`, `calls.js`, `voices.js`, `cities/<n>.js`; all **generated**, asked for by `SOUND.fetch` in a browser only |
+| `assets/` | the recordings, apart from the code (the user, 2026-12-27: to tell them apart in the Workshop): `cabin.js`, `calls.js`, `voices.js`, `cities/<n>.js`; all **generated**, asked for by `SOUND.fetch` in a browser only, so **not copied into Wallpaper Engine** (README, Install, lists what is) |
 
 ## Rules
 - **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=77`.
