@@ -3,7 +3,8 @@
 [![tests](https://github.com/wladbelsky/Flight-Level/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/wladbelsky/Flight-Level/actions/workflows/tests.yml)
 
 The instrument panel of an airliner, as a live wallpaper for [Wallpaper Engine](https://www.wallpaperengine.io/) and a page
-any modern browser can open: **[look at it in the browser](https://wladbelsky.github.io/Flight-Level/)**.
+any modern browser can open: **[get it on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3865161491)** or
+**[look at it in the browser](https://wladbelsky.github.io/Flight-Level/)**.
 
 ![Cruise by day: the dials, the map with a storm, the controllers' log](docs/screens/1-cruise.jpg)
 
@@ -47,7 +48,9 @@ or take the autopilot's knobs in your own hands.
 - **A working autopilot**: set your own heading, altitude, vertical speed or speed, then hand control back.
 
 ## Install
-- **Wallpaper Engine**: put these into a folder of their own in `…/wallpaper_engine/projects/myprojects/`: `project.json`, `index.html`,
+- **Wallpaper Engine**: subscribe to it [on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3865161491) and pick
+  *Flight Level* from the list.
+- **Wallpaper Engine, from this repository**: put these into a folder of their own in `…/wallpaper_engine/projects/myprojects/`: `project.json`, `index.html`,
   `style.css`, `preview.gif`, `js/`, and for the licences `LICENSE.md`, `CREDITS.md`, `licenses/` (about 10 MB). The rest is not needed
   there: `assets/` holds only the recordings, and the wallpaper is silent. In PowerShell, from this folder, into `Flight Level WE` beside it:
   ```powershell

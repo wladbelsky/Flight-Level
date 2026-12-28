@@ -138,6 +138,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   beige paint alone (`KIT.U.coarse`, set by `CAM.resize`): none at 1920 x 1080 and on telephones, whole at 2560 x 1440, `KIT.COARSE` how strong.
 - `soot()` in order from the bottom up: a raised part's soft shadow first, then what stands on it.
 - `Object.assign` on a three material must not get `color: 0x…` (it replaces the Color object): use `colorNode`.
+- In the Workshop since 2026-12-28: https://steamcommunity.com/sharedfiles/filedetails/?id=3865161491 (`workshopid` in project.json: keep it, or an update becomes a new item).
 - New WE property: `project.json` → `PROP` in js/main.js → `python tools/gen_properties.py`. Dropdown labels ≤ 18 characters.
 - **Words on the screen** (the user, 2026-12-27: SETUP explained too much and sounded odd): short, the usual aviation or settings term, a small hint at the right only where the row is
   unclear without it; the same names on SETUP, in project.json and in the README. What the controllers, we and the others say is recorded: do not reword it.
