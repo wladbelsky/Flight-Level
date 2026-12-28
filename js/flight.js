@@ -797,12 +797,13 @@ const FLIGHT = (() => {
       if (scarce()) return 'LOW FUEL';
       const ap = st.ap || (st.ap = { hdg: null, vert: null, alt: 0, vs: 0, spd: null, t: 0 });
       ap.t = 0;
-      if (what === 'alt' || what === 'vs') ap.heavy = 0;
       if (what === 'hdg') ap.hdg = v;
       if (what === 'spd') ap.spd = v;
       if (what === 'alt') [ap.vert, ap.alt] = ['flch', hold(v, 1000, 43000)];
       if (what === 'vs') [ap.vert, ap.vs, ap.alt] = ['vs', hold(v.vs, -6000, 6000), hold(v.alt, 1000, 43000)];
       if (what === 'hold') [ap.vert, ap.alt] = ['alt', Math.round((st.alt + st.vs * 0.08) / 100) * 100];
+      // (a level it can reach again: the next that it cannot is told anew)
+      if (ap.heavy && ap.vert && ap.alt < st.alt + 700) ap.heavy = 0;
       return '';
     }
     /* back to the plan: 'lat', 'vert', 'spd' or 'all'; `why` when it is not the hand that gives it back */
@@ -1245,7 +1246,8 @@ const FLIGHT = (() => {
         T = (most / 2) * (PLANE.partOf(st.n1[0]) * on[0] + PLANE.partOf(st.n1[1]) * on[1]);
       let part, climb;
       // so heavy, so high, that it cannot hold the least speed there: it goes no higher, or sinks to where it can (the user, 2026-12-27)
-      const least = st.alt < 10000 ? 0 : (PLANE.speeds(kg).least[st.flapSet] ?? 0) - 4,
+      // (not near the ground: off a runway as high as La Paz it leaves slower than that, and has to climb)
+      const least = st.alt < 10000 || st.alt - st.ground < 1500 ? 0 : (PLANE.speeds(kg).least[st.flapSet] ?? 0) - 4,
         ceil = ias < least ? (ias - least) * 90 : Infinity;
       if (open !== null) {
         const a = hold((vt - ias) * 0.055, -0.35, 0.5);
@@ -1294,11 +1296,11 @@ const FLIGHT = (() => {
       st.hdg = (st.hdg + turnRate * dt + 360) % 360;
       travel(dt);
     }
-    /* told once; and the plan is content with the level it has */
+    /* told once, when the knob has come to rest; and the plan is content with the level it has */
     function heavy() {
       const ap = st.ap;
       if (ap && ap.vert) {
-        if (ap.heavy || ap.alt < st.alt + 700) return;
+        if (ap.heavy || ap.t < 3 || ap.alt < st.alt + 700) return;
         ap.heavy = 1;
         say('HEAVY', { ft: ap.alt });
       } else if (st.phase === 'CRUISE' && st.route.level * 100 > st.alt + 1200)

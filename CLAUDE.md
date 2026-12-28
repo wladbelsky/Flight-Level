@@ -110,7 +110,7 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
 | `assets/` | the recordings, apart from the code (the user, 2026-12-27: to tell them apart in the Workshop): `cabin.js`, `calls.js`, `voices.js`, `cities/<n>.js`; all **generated**, asked for by `SOUND.fetch` in a browser only, so **not copied into Wallpaper Engine** (README, Install, lists what is) |
 
 ## Rules
-- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=77`.
+- **After changing any JS / CSS bump `?v=N`** in `index.html`. Current: `v=78`.
 - Wallpaper Engine passes clicks and pointer movement only: no keys, no wheel. A knob turns by a click on its left / right half. What only goes on, off or back is a button, no knob (the clock's CHR).
 - No runtime file loads (`fetch`, images, fonts): data that must be a file is a classic script. `tests/boot.spec.js` opens the page from the disk.
 - **Two layers.** STILL (plates, keys, knobs, glass) is drawn into a picture kept till `DECK.still`, the light or the view
@@ -174,9 +174,9 @@ engines (N1, EGT) and gear on the left, the terminal's log in the middle, its ke
   (a point ahead, the approach anew, or a longer way round: `stretch`), `level` (climb, cruise or descent, by the profile).
 - **No knob breaks a flight** (the user, 2026-12-27; tests/hand.spec.js, 17 ways to misuse them over four flights each): `scarce()`, no more fuel than it takes to get there with the wind there is:
   every hand is taken off and refused (LOW FUEL), the wheels come in, FL CH goes round only with 4.5 t. Before, a speed held by hand, wheels hanging out or endless rounds flew on for hours with
-  empty tanks. Slower than its least speed it climbs no higher and sinks to where it can (`ceil`, HEAVY "TOO HEAVY FOR FL 430"). An empty tank itself does nothing: it must not come to that.
+  empty tanks. Slower than its least speed it climbs no higher and sinks to where it can (`ceil`, HEAVY "TOO HEAVY FOR FL 430", told once, 3 s after the last click); not within 1500 ft of the ground: off La Paz or Lhasa it leaves slower than that. An empty tank itself does nothing: it must not come to that.
 - NAV 1 only shows (compass, map, IDENT, the landing list). Its knob holds ten minutes, two near the runway (`DESK.TUNED`), and till the runway's beam comes within reach; then the crew tunes again.
-  The setting `navBy` is changed on SETUP alone (the user, 2026-12-27).
+  The setting `navBy` is changed on SETUP alone (the user, 2026-12-27); changed there, what the knob was turned to is forgotten at once.
 - The panel: a knob sets a window (`DESK.mine`, 45 s), its button lets it steer (`DESK.mode`), then the knob steers at once.
 - `S.src` says what the compass shows (js/main.js `receive`): LNAV; VOR with the map at VOR; ILS near the runway or at APP.
   Localizers' channels are made up (`RADIO.ils`): the tables have none.

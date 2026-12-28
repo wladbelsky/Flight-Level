@@ -535,9 +535,12 @@ const PAGES = (() => {
           else if (i === 2) choose('checks', next(['screen', 'log', 'none'], CFG.checks));
         } else if (DESK.leaf === 2) {
           if (i === 0) choose('units', CFG.metric ? 'ft' : 'm');
-          else if (i === 1) DESK.baroBy = other(DESK.baroBy);
-          else if (i === 2) DESK.navBy = other(DESK.navBy);
-          else if (i === 3) choose('handback', next(['5', '10', '30', '0'], String(CFG.handBack / 60)));
+          else if (i === 1 || i === 2) {
+            // (to the crew: at once, whatever the knob was turned to)
+            const [by, of] = i === 1 ? ['baroBy', 'qnh'] : ['navBy', 'nav'];
+            DESK[by] = other(DESK[by]);
+            delete DESK.mine[of];
+          } else if (i === 3) choose('handback', next(['5', '10', '30', '0'], String(CFG.handBack / 60)));
         } else if (DESK.leaf === 1) {
           if (i === 0) choose('autonext', !DESK.autoNext);
           else if (i === 1) choose('turnround', next(['2', '5', '10', '20', '40', '60'], String(CFG.rest / 60)));

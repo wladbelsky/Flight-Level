@@ -332,9 +332,14 @@ test('on the way a frequency of one’s own stands ten minutes, or till the runw
     delete k.tune;
     DESK.take({ ...k, navBy: 'hand' });
     out.push(DESK.navBy);
+    // from the hand to the crew on SETUP: at once
+    Object.assign(DESK, { page: 'SETUP', leaf: 2, navBy: 'hand' });
+    DESK.turn('nav', 1);
+    PAGES.ALL.SETUP.key('L', 2);
+    out.push(DESK.navBy, own());
     return out;
   });
-  expect(r).toEqual([true, false, false, 110.3, 'hand', 'crew']);
+  expect(r).toEqual([true, false, false, 110.3, 'hand', 'crew', 'crew', false]);
 });
 
 test('the still layer is drawn anew only when something in it has moved', async ({ wp }) => {

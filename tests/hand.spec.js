@@ -172,6 +172,58 @@ test('it does not climb where it is too heavy to fly: told once, and never near 
   expect(least).toBeGreaterThan(1.08);
 });
 
+test('turned click by click past what it can climb to, it is told once; and again when the level had been one it can reach', () => {
+  const f = begin('EFHK', 'RJTT', { often: 'never' });
+  until(f, f => f.st.phase === 'CRUISE' && f.st.t > 60);
+  f.st.limit = 0;
+  f.hand('spd', 100);
+  f.hand('alt', 40000);
+  run(f, 3000);
+  f.events.length = 0;
+  const told = () =>
+    f.events
+      .splice(0)
+      .filter(e => e.k === 'HEAVY')
+      .map(e => e.ft);
+  const clicks = (a, b) => {
+    for (let v = a; v !== b; v += Math.sign(b - a) * 100) {
+      f.hand('alt', v);
+      f.step(0.3);
+    }
+    f.hand('alt', b);
+  };
+  clicks(40000, 43000);
+  run(f, 300);
+  expect(told().length).toBeLessThan(2);
+  clicks(43000, 30000);
+  expect(told()).toEqual([]);
+  clicks(30000, 43000);
+  run(f, 900);
+  expect(told()).toEqual([43000]);
+});
+
+/* it once sank back to the ground there: slower than the least speed it has higher up */
+for (const [from, to] of [
+  ['SLLP', 'SPJC'],
+  ['ZULS', 'ZUUU'],
+  ['ZUDC', 'ZUUU'],
+])
+  test(`off a runway above 10 000 feet it climbs away: ${from}`, () => {
+    const f = begin(from, to, { often: 'never' });
+    until(f, f => f.st.phase === 'CLIMB');
+    const off = f.S.alt;
+    let slowest = 9999,
+      lowest = 9999;
+    for (let t = 0; t < 90; t++) {
+      f.step(1);
+      lowest = Math.min(lowest, f.S.alt - off);
+      slowest = Math.min(slowest, f.S.vs);
+    }
+    expect(slowest).toBeGreaterThan(150);
+    expect(lowest).toBeGreaterThan(0);
+    expect(f.S.alt - off).toBeGreaterThan(900);
+  });
+
 test('whatever the hands do on the way, it lands where it was going', () => {
   const rnd = stream(SEED * 53),
     A = NAV.airports.filter(a => a.sched),
